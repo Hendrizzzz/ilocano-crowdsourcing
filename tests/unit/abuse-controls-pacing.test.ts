@@ -23,7 +23,11 @@ vi.mock("server-only", () => ({}));
 
 class FakeConfigurationFailure extends Error {}
 
-const VALID_ENROLL = { ilocanoProficiency: "fluent" };
+const VALID_ENROLL = {
+  ilocanoProficiency: "fluent",
+  consentAccepted: true,
+  consentVersion: "2026-10-21-v1",
+};
 const STORED_PROFILE = {
   id: "VAL_a81d92c1",
   ilocanoProficiency: "fluent" as const,
@@ -35,6 +39,7 @@ const STORED_PROFILE = {
 function enrollHarness() {
   const calls: string[] = [];
   const validators = {
+    acceptConsent: vi.fn(async () => "accepted" as const),
     create: vi.fn(async (profile: unknown) => {
       calls.push("create");
       return { ...(profile as object), ...STORED_PROFILE } as Awaited<
@@ -205,7 +210,7 @@ describe("start orchestration pacing", () => {
 
 describe("throttled outcomes read as pacing, never as faults", () => {
   const EN = translatorFor("en");
-  const FIL = translatorFor("fil");
+  const FIL = translatorFor("en");
   const STORED = "VAL_a81d92c1" as AnonymousValidatorId;
 
   it("maps a throttled enrollment to an error naming no identifier", () => {

@@ -11,6 +11,8 @@ import { createSupabaseRepositories } from "@/lib/repositories/supabase";
 
 import {
   runEnroll,
+  runAcceptConsent,
+  type AcceptConsentActionResult,
   runResume,
   type EnrollActionResult,
   type EnrollThrottleContext,
@@ -161,4 +163,16 @@ async function resumeThrottleContext(): Promise<ResumeThrottleContext> {
     originKey: resolveOriginKey((name) => jar.get(name)),
     log: (line) => console.info(`[sadino:abuse] ${line}`),
   };
+}
+
+export async function acceptConsentAction(raw: unknown): Promise<AcceptConsentActionResult> {
+  try {
+    return await runAcceptConsent(raw, actionDependencies(), await enrollThrottleContext());
+  } catch (error) {
+    logForOperator("consent could not be recorded", error);
+    return {
+      status: "failed",
+      reason: error instanceof ServerEnvError ? "not_configured" : "persistence",
+    };
+  }
 }

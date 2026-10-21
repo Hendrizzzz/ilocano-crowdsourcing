@@ -70,8 +70,7 @@ export type OwnedSessionGatePropsAreExactlyTheseFour =
  * attempt, an unknown batch, and a throttled check all arrive as the one
  * generic outcome and all navigate to `/` — so the cases are
  * indistinguishable from outside, and no validator row is created on the way
- * out. The locale survives the trip because it lives in a cookie, not the
- * address. The attempt identity itself never enters the URL on any path, so
+ * out. The attempt identity itself never enters the URL on any path, so
  * no `VAL_` reaches history, logs, or the address bar.
  */
 export function OwnedSessionGate({

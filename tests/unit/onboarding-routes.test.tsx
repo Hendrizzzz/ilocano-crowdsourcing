@@ -255,7 +255,7 @@ describe("landing route", () => {
     // Voluntariness lives on the screening screen now, where the ethics rule
     // requires it (same screen as the question, above the submit) — asserted
     // there rather than duplicated here.
-    expect(html).not.toContain("Taking part is voluntary");
+    expect(html).toContain("Taking part is voluntary");
   });
 });
 
@@ -310,7 +310,7 @@ describe("screening route", () => {
     ).not.toMatch(/start checking sentences|check sentences|start validating/i);
 
     // And the honest version is present: what this route is actually for.
-    expect(startMetadata.description).toMatch(/nothing collected about you/i);
+    expect(startMetadata.description).toMatch(/data-use notice and agree/i);
   });
 
   it("asks the approved question verbatim", () => {
@@ -323,12 +323,12 @@ describe("screening route", () => {
 
   it("states the voluntary-participation notice on the same screen as the question", () => {
     // A notice only reachable from another page is a notice a participant can skip.
-    expect(html).toMatch(/Taking part is completely voluntary/);
+    expect(html).toMatch(/Taking part is voluntary/);
     expect(html).toMatch(/stop at any time/);
   });
 
   it("states that no identifying information is collected", () => {
-    expect(html).toMatch(/do not ask for your name, email, student number, or phone/i);
+    expect(html).toMatch(/do not ask for your name, email address, student ID, or phone/i);
   });
 
   it("does not claim the code exists only in the browser, because it does not", () => {
@@ -337,8 +337,8 @@ describe("screening route", () => {
     // string verbatim — protecting the error from review rather than catching it.
     expect(html).not.toMatch(/random code held only in this browser/i);
 
-    expect(html).toMatch(/this tab remembers it/i);
-    expect(html).toMatch(/database saves it with your answers/i);
+    expect(html).toMatch(/anonymous study attempt/i);
+    expect(html).toMatch(/does not identify a distinct person/i);
   });
 
   it("places every notice statement ABOVE the first submit control", () => {
@@ -346,7 +346,7 @@ describe("screening route", () => {
     // comment claimed the notice was "impossible to submit without having seen", which
     // was false: the Continue button was above it, so the question could be answered
     // and submitted having read nothing at all.
-    const noticeAt = html.indexOf("Before you answer");
+    const noticeAt = html.indexOf("How your data will be used");
     const submitAt = html.indexOf('type="submit"');
 
     expect(noticeAt).toBeGreaterThan(-1);
@@ -355,9 +355,9 @@ describe("screening route", () => {
 
     // And each individual statement, not just the card heading.
     for (const statement of [
-      /Taking part is completely voluntary/,
+      /Taking part is voluntary/,
       /do not ask for your name/,
-      /identified only by a random code/,
+      /anonymous study attempt/,
     ]) {
       const at = html.search(statement);
       expect(at).toBeGreaterThan(-1);

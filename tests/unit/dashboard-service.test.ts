@@ -68,10 +68,7 @@ const response = (
   ...extra,
 });
 
-const bilingual = {
-  englishTranslation: "Go north past the market.",
-  filipinoTranslation: "Dumiretso ka sa hilaga lagpas ng palengke.",
-};
+const bilingual = {};
 
 const ENTRIES = ["E1", "E2", "E3", "E4", "E5", "E6"].map(entry);
 
@@ -223,7 +220,7 @@ describe("loadDashboardOverview", () => {
     // overlaps nor arrives late (one package, one abstention at the same instant).
     const overview = await loadDashboardOverview(repositories());
 
-    expect(overview.extraPackageEntries).toEqual(["E1", "E2", "E5", "E6"]);
+    expect(overview.overlappingJudgmentEntries).toEqual(["E1", "E2", "E5", "E6"]);
     expect(overview.lateArrivalCount).toBe(3);
     expect(overview.lateArrivalEntryIds).toEqual(["E2", "E5", "E6"]);
     expect(overview.buckets).toEqual({ incomplete: 1, complete: 5 });
@@ -265,7 +262,7 @@ describe("loadDashboardOverview", () => {
     expect(overview.reviewEntryIds).toEqual([]);
     expect(overview.totalResponses).toBe(0);
     expect(overview.cannotEvaluateCount).toBe(0);
-    expect(overview.extraPackageEntries).toEqual([]);
+    expect(overview.overlappingJudgmentEntries).toEqual([]);
     expect(overview.lateArrivalCount).toBe(0);
     expect(overview.lateArrivalEntryIds).toEqual([]);
     expect(overview.enrolledAttempts).toBe(0);

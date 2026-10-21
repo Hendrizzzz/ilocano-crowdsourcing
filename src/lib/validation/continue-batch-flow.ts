@@ -30,6 +30,7 @@ export type ContinueBatchDecision =
   | { readonly kind: "continue"; readonly batchId: string }
   | { readonly kind: "exhausted" }
   | { readonly kind: "no-identity" }
+  | { readonly kind: "consent_required" }
   | { readonly kind: "error"; readonly message: string };
 
 /**
@@ -59,6 +60,7 @@ export function decideContinueBatch(
     case "exhausted":
       return { kind: "exhausted" };
     case "failed":
+      if (outcome.reason === "consent_required") return { kind: "consent_required" };
       return {
         kind: "error",
         message:

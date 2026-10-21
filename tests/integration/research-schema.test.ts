@@ -1,3 +1,5 @@
+// Historical schema contract immediately before consent-and-judgment-only retirement.
+// Final schema, seeded preservation and current RPCs are tested in judgment-retirement.test.ts.
 /**
  * Schema verification for the research tables.
  *
@@ -15,7 +17,7 @@ import { isCorrectionRequired } from "@/lib/domain/validation-response";
 import { EVALUATION_CHOICES } from "@/schemas/validation";
 import { ILOCANO_PROFICIENCY_CHOICES } from "@/schemas/validator";
 
-import { applyMigrations, readMigrations, type MigrationFile } from "./support/migrations";
+import { applyMigrationsUntil, readMigrations, type MigrationFile } from "./support/migrations";
 import {
   applySql,
   asRole,
@@ -177,7 +179,7 @@ describe("research schema migrations", () => {
     db = await createTestDatabase();
     // No directory argument on purpose: this is the default `supabase/migrations/` path, which
     // had no caller anywhere in the repository before this change.
-    await applyMigrations(db);
+    await applyMigrationsUntil(db, "20261021120000_consent_and_judgment_only.sql");
   });
 
   afterAll(async () => {
@@ -226,7 +228,9 @@ describe("research schema migrations", () => {
       // Asserting the exact list, not a count. `applyMigrations` returns an empty list for a
       // missing or empty directory and still succeeds, so a count check would pass on a broken
       // path or a typo'd glob and report a green test for the wrong reason.
-      const migrations = await readMigrations();
+      const migrations = (await readMigrations()).filter(
+        (migration) => migration.filename < "20261021120000_consent_and_judgment_only.sql",
+      );
       expect(migrations.map((m: MigrationFile) => m.filename)).toEqual([...EXPECTED_MIGRATIONS]);
     });
 
@@ -236,7 +240,10 @@ describe("research schema migrations", () => {
       // the ordering claim is only meaningful if it is read off the applier's actual output.
       const fresh = await createTestDatabase();
       try {
-        const { applied } = await applyMigrations(fresh);
+        const { applied } = await applyMigrationsUntil(
+          fresh,
+          "20261021120000_consent_and_judgment_only.sql",
+        );
         expect(applied).toEqual([...EXPECTED_MIGRATIONS]);
       } finally {
         await closeTestDatabase(fresh);

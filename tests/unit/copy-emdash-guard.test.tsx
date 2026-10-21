@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { ENGLISH_COPY, FILIPINO_COPY } from "@/lib/i18n/copy";
+import { ENGLISH_COPY } from "@/lib/i18n/copy";
 import { EntryReviewView } from "@/app/researcher/(protected)/entries/[id]/entry-review";
 import { OverviewView } from "@/app/researcher/(protected)/overview";
 import type { EntryReview } from "@/lib/admin/dashboard";
@@ -12,12 +12,10 @@ const SITE_TITLE_KEYS = ["meta.siteTitle"] as const;
 
 /** The two intentional site titles, byte-identical in both languages. */
 const EXPECTED_ENGLISH_TITLE = "Sadino — validate Ilocano navigation data";
-const EXPECTED_FILIPINO_TITLE = "Sadino — suriin ang datos ng nabigasyon sa Ilocano";
 
 describe("product copy carries no em dash except the site title", () => {
   it("keeps both site titles byte-identical with their intentional em dash", () => {
     expect(ENGLISH_COPY["meta.siteTitle"]).toBe(EXPECTED_ENGLISH_TITLE);
-    expect(FILIPINO_COPY["meta.siteTitle"]).toBe(EXPECTED_FILIPINO_TITLE);
   });
 
   it("holds no em dash in any other English catalog value", () => {
@@ -26,16 +24,6 @@ describe("product copy carries no em dash except the site title", () => {
       .filter(([, value]) => value.includes(EM_DASH))
       .map(([key]) => key);
     expect(violations, `English catalog keys holding U+2014: ${violations.join(", ")}`).toEqual([]);
-  });
-
-  it("holds no em dash in any other Filipino catalog value", () => {
-    const violations = Object.entries(FILIPINO_COPY)
-      .filter(([key]) => !SITE_TITLE_KEYS.includes(key as "meta.siteTitle"))
-      .filter(([, value]) => value.includes(EM_DASH))
-      .map(([key]) => key);
-    expect(violations, `Filipino catalog keys holding U+2014: ${violations.join(", ")}`).toEqual(
-      [],
-    );
   });
 
   it("renders an absent entry field as None, never as an em dash", () => {
@@ -108,7 +96,7 @@ describe("product copy carries no em dash except the site title", () => {
             unrecorded: 0,
           },
           reviewEntryIds: [],
-          extraPackageEntries: [],
+          overlappingJudgmentEntries: [],
           lateArrivalCount: 0,
           lateArrivalEntryIds: [],
         }}

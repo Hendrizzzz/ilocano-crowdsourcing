@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
+import { ConsentRequired } from "@/components/onboarding/consent-required";
+
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ValidationSkeleton } from "@/components/validation/validation-skeleton";
@@ -88,6 +90,7 @@ export interface StartBatchProps {
 type OrchestrationPhase =
   | { readonly kind: "working" }
   | { readonly kind: "no-identity" }
+  | { readonly kind: "consent_required" }
   | { readonly kind: "exhausted" }
   /**
    * The attempt predates required proficiency. Restart replaces retry: the
@@ -150,6 +153,11 @@ export function StartBatch({ locale }: StartBatchProps) {
       return;
     }
 
+    if (decision.kind === "consent_required") {
+      setPhase({ kind: "consent_required" });
+      return;
+    }
+
     if (decision.kind === "screening_required") {
       setPhase({ kind: "screening_required" });
       return;
@@ -202,6 +210,8 @@ export function StartBatch({ locale }: StartBatchProps) {
   if (phase.kind === "working") {
     return <ValidationSkeleton />;
   }
+
+  if (phase.kind === "consent_required") return <ConsentRequired />;
 
   return (
     <Card as="section" padding="lg" aria-busy={isPending || undefined}>

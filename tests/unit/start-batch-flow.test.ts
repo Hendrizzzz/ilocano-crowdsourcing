@@ -109,7 +109,7 @@ describe("mapping a refusal to a sentence", () => {
     // the next request, so a retry control could never succeed. The decision is
     // therefore its own kind — restart, with no message and no batch — rather
     // than an error carrying a "try again" sentence.
-    for (const locale of ["en", "fil"] as const) {
+    for (const locale of ["en"] as const) {
       const decision = decideStartBatch(
         STORED_ID,
         failed("screening_required"),
@@ -171,27 +171,6 @@ describe("mapping a refusal to a sentence", () => {
     }
   });
 
-  it("localises every sentence, and neither leaks an identifier", () => {
-    const fil = translatorFor("fil");
-    for (const reason of [
-      "invalid",
-      "not_configured",
-      "unknown_validator",
-      "persistence",
-    ] as const) {
-      const english = decideStartBatch(STORED_ID, failed(reason), t);
-      const filipino = decideStartBatch(STORED_ID, failed(reason), fil);
-
-      expect(filipino.kind).toBe(english.kind);
-      expect(filipino.kind === "error" && english.kind === "error").toBe(true);
-      if (filipino.kind === "error" && english.kind === "error") {
-        expect(filipino.message).not.toBe(english.message);
-        expect(filipino.message.length).toBeGreaterThan(10);
-        expect(`${filipino.message} ${english.message}`).not.toContain(STORED_ID);
-      }
-    }
-  });
-
   it("carries the batch id ONLY on the start branch, and never on any other", () => {
     // The batch id embeds the anonymous validator id, so it must not travel with a message that might
     // be logged, echoed, or shown to somebody it does not belong to.
@@ -210,5 +189,11 @@ describe("mapping a refusal to a sentence", () => {
     const outcome: AllocationOutcome = { ...ALLOCATED, batchId: "" };
 
     expect(decideStartBatch(STORED_ID, outcome, t)).toEqual({ kind: "start", batchId: "" });
+  });
+});
+
+it("requires agreement instead of retrying or restarting an existing attempt", () => {
+  expect(decideStartBatch(STORED_ID, { status: "failed", reason: "consent_required" }, t)).toEqual({
+    kind: "consent_required",
   });
 });

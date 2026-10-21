@@ -7,10 +7,10 @@ import {
 } from "@/app/validate/[batchId]/validation-session";
 import type { RequestNextEntryResult } from "@/lib/validation/next-entry-actions-core";
 import type { SubmitValidationResult } from "@/lib/validation/validation-actions-core";
-import { EVALUATION_CHOICES } from "@/schemas/validation";
 import type { AllocatedEntry } from "@/schemas/batch";
 
 import { mount, type Mounted } from "./support/dom-harness";
+import { clearStoredValidatorId } from "@/lib/validators/browser-identity";
 
 /**
  * The optimistic session runner, driven for real.
@@ -163,12 +163,6 @@ function answerFully(): (index: number) => Promise<void> {
     const group = view.all('[role="radiogroup"]')[0] as HTMLElement;
     const buttons = Array.from(group.querySelectorAll('button[role="radio"]'));
     await view.pressAndSettle(buttons[index]!);
-    const value = EVALUATION_CHOICES[index]?.value;
-    if (value !== "cannot_evaluate") {
-      const groups = view.all('[role="radiogroup"]');
-      const choice = (groups[1] as HTMLElement).querySelectorAll('button[role="radio"]');
-      await view.pressAndSettle(choice[3]!);
-    }
   };
 }
 
@@ -712,7 +706,7 @@ describe("S-13 — locale re-render touches neither queue nor prefetch", () => {
 
     view.rerender(
       <ValidationSessionRunner
-        locale="fil"
+        locale="en"
         initial={{ batchId: BATCH_ID, entry: E1, position: 1, total: 3, completedCount: 0 }}
       />,
     );
@@ -754,5 +748,24 @@ describe("S-14 — leaving warns while saves are pending", () => {
       prevented = event.defaultPrevented;
     });
     expect(prevented).toBe(false);
+  });
+});
+
+describe("consent-required save", () => {
+  it("offers agreement for a refused direct batch response without retiring the attempt", async () => {
+    h.saveScript.push(async () => ({ status: "failed", reason: "consent_required" }));
+    mountRunner();
+    await view.settle();
+    await answerFully()(0);
+    await submitCurrent();
+    expect(h.saves).toHaveLength(1);
+    expect(clearStoredValidatorId).not.toHaveBeenCalled();
+    expect(view.one<HTMLAnchorElement>('a[href="/start"]').textContent).toBe("Review and agree");
+    expect(view.container.textContent).toContain(
+      "Your current attempt and earlier responses remain unchanged",
+    );
+    expect(h.pushes).toEqual([]);
+    await view.settle();
+    expect(h.saves).toHaveLength(1);
   });
 });

@@ -21,7 +21,7 @@ import {
  * through `ON CONFLICT (validator_id, dataset_entry_id)` rather than a second row.
  */
 
-const FN = "public.submit_validation_response_v1";
+const FN = "public.submit_validation_response_v2";
 
 let db: TestDatabase;
 
@@ -55,7 +55,11 @@ async function seedEntries(ids: readonly string[]): Promise<void> {
 }
 
 async function seedValidator(id: string): Promise<void> {
-  await applySql(db, `insert into public.validators (id) values ('${id}')`, `validator ${id}`);
+  await applySql(
+    db,
+    `insert into public.validators (id, consent_version, consent_accepted_at) values ('${id}', '2026-10-21-v1', '2026-10-21T00:00:00Z')`,
+    `validator ${id}`,
+  );
 }
 
 async function seedBatch(batchId: string, validatorId: string): Promise<void> {
@@ -102,21 +106,11 @@ async function submit(args: {
   entryId: string;
   evaluation?: string;
   corrected?: string | null;
-  english?: string | null;
-  filipino?: string | null;
 }): Promise<SubmitRow[]> {
-  const {
-    responseId,
-    batchId,
-    entryId,
-    evaluation = "correct_natural",
-    corrected = null,
-    english = null,
-    filipino = null,
-  } = args;
+  const { responseId, batchId, entryId, evaluation = "correct_natural", corrected = null } = args;
   return query<SubmitRow>(
     db,
-    `select * from ${FN}('${responseId}', '${batchId}', '${entryId}', '${evaluation}', ${literal(corrected)}, ${literal(english)}, ${literal(filipino)}, '2026-10-08T00:00:00.000Z')`,
+    `select * from ${FN}('${responseId}', '${batchId}', '${entryId}', '${evaluation}', ${literal(corrected)}, '2026-10-08T00:00:00.000Z')`,
   );
 }
 
@@ -142,10 +136,9 @@ async function hasExecute(role: string, signature: string): Promise<boolean> {
   return rows[0]?.holds ?? false;
 }
 
-const SIGNATURE =
-  "submit_validation_response_v1(text, text, text, text, text, text, text, timestamptz)";
+const SIGNATURE = "submit_validation_response_v2(text, text, text, text, text, timestamptz)";
 
-describe("submit_validation_response_v1", () => {
+describe("submit_validation_response_v2", () => {
   it("records through one call with the server-minted id", async () => {
     await seedEntries(["OD_1"]);
     await seedValidator("VAL_aaa");

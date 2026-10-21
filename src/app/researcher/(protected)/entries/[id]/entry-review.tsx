@@ -20,8 +20,6 @@ import type { EntryReview } from "@/lib/admin/dashboard";
 const REASON_COPY: Record<DisqualifyReason, string> = {
   unevaluable: "Marked cannot confidently evaluate. Abstentions never count toward coverage.",
   "missing-correction": "A correction was required for this evaluation but none was supplied.",
-  "missing-english": "The English translation is missing or blank.",
-  "missing-filipino": "The Filipino translation is missing or blank.",
 };
 
 function Field({ label, value }: { label: string; value: string | null | undefined }) {
@@ -92,8 +90,6 @@ export function EntryReviewView({ review }: { review: EntryReview }) {
                   </div>
                   <Field label="Evaluation" value={response.evaluation} />
                   <Field label="Corrected Ilocano" value={response.correctedInstruction} />
-                  <Field label="English translation" value={response.englishTranslation} />
-                  <Field label="Filipino translation" value={response.filipinoTranslation} />
                 </div>
               </CardBody>
             </Card>

@@ -70,7 +70,6 @@ const OTHER_SENTENCES = [
 ];
 
 const EN = translatorFor("en");
-const FIL = translatorFor("fil");
 
 async function loadSessionPage() {
   return import("@/app/validate/[batchId]/page");
@@ -99,13 +98,13 @@ beforeEach(() => {
 });
 
 describe("the session route renders a neutral shell and nothing else", () => {
-  it("renders the heading and description with the shell geometry", async () => {
+  it("renders the heading without a description with the shell geometry", async () => {
     const { default: Page } = await loadSessionPage();
 
     const html = await renderRoute(Page as never);
 
     expect(html).toContain(EN("validate.meta.title"));
-    expect(html).toContain(EN("validate.meta.description"));
+    expect(html).not.toContain(EN("validate.meta.description"));
     expect(countOccurrences(html, "<h1")).toBe(1);
     expect(html).toContain("<main");
     expect(html).toContain('id="main"');
@@ -139,14 +138,14 @@ describe("the session route renders a neutral shell and nothing else", () => {
     expect(html).not.toMatch(/VAL_/);
   });
 
-  it("renders the Filipino shell copy when the locale cookie says so", async () => {
+  it("renders English even when a former locale mock says Filipino", async () => {
     const { default: Page } = await loadSessionPage();
     testLocale.value = "fil";
 
     const html = await renderRoute(Page as never);
 
-    expect(html).toContain(FIL("validate.meta.title"));
-    expect(html).toContain(FIL("validate.meta.description"));
+    expect(html).toContain(EN("validate.meta.title"));
+    expect(html).not.toContain(EN("validate.meta.description"));
     expect(html).not.toContain(INSTRUCTION);
   });
 });
@@ -170,13 +169,13 @@ describe("the route hands the gate the batch half, never content", () => {
     expect(gateCalls.calls[0]?.batchId).toBe(NEW_BATCH_ID);
   });
 
-  it("passes the locale through to the gate", async () => {
+  it("passes English to the gate regardless of a former locale preference", async () => {
     const { default: Page } = await loadSessionPage();
     testLocale.value = "fil";
 
     await renderRoute(Page as never);
 
-    expect(gateCalls.calls[0]?.locale).toBe("fil");
+    expect(gateCalls.calls[0]?.locale).toBe("en");
   });
 
   it("reads a numeric position straight out of the query string", async () => {

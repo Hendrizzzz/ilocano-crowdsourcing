@@ -69,8 +69,6 @@ const response = (
   datasetEntryId: entryId,
   batchId: "batch_01",
   evaluation: "correct_natural",
-  englishTranslation: "Go north past the market.",
-  filipinoTranslation: "Dumiretso ka sa hilaga.",
   createdAt: "2026-09-02T12:00:00.000Z",
   updatedAt: "2026-09-02T12:00:00.000Z",
   ...extra,

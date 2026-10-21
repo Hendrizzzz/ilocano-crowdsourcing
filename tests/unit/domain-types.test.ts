@@ -90,8 +90,6 @@ const response: ValidationResponse = {
   id: "val_response_1",
   evaluation: "incorrect",
   correctedInstruction: "Langet ti Bangon ti Mainit.",
-  englishTranslation: "From Bangon to Mainit.",
-  filipinoTranslation: "Mula Bangon tungo sa Mainit.",
   validatorId: "VAL_0a1b2c3d",
   datasetEntryId: "OD_0001",
   batchId: "batch_1",

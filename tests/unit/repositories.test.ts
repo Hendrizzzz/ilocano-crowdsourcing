@@ -99,6 +99,7 @@ function createInMemoryRepositories() {
   };
 
   const validators: ValidatorsRepository = {
+    acceptConsent: async () => "accepted",
     async create(profile) {
       if (profiles.has(profile.id)) {
         throw new RepositoryError("validators.insert", `validator ${profile.id} already exists`);
@@ -416,6 +417,7 @@ describe("failing repository", () => {
         listByIds: async () => fail("dataset_entries.listByIds", "down"),
       },
       validators: {
+        acceptConsent: async () => fail("validators.acceptConsent", "down"),
         create: async () => fail("validators.insert", "down"),
         findById: async () => fail("validators.findById", "down"),
         listByIds: async () => fail("validators.listByIds", "down"),

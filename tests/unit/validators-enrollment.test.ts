@@ -28,6 +28,7 @@ function createRecordingValidators() {
   let findError: unknown = null;
 
   const validators: ValidatorsRepository = {
+    acceptConsent: async () => "accepted",
     create: vi.fn(async (profile) => {
       calls.push({ method: "create", argument: profile });
       if (createError) throw createError;
@@ -82,7 +83,11 @@ function deps(now: () => Date = () => FIXED_NOW) {
 }
 
 function request(proficiency: EnrollmentRequest["ilocanoProficiency"]): EnrollmentRequest {
-  return { ilocanoProficiency: proficiency };
+  return {
+    ilocanoProficiency: proficiency,
+    consentAccepted: true,
+    consentVersion: "2026-10-21-v1",
+  };
 }
 
 describe("enrollValidator", () => {
@@ -127,6 +132,8 @@ describe("enrollValidator", () => {
     expect(stored.ilocanoProficiency).toBe("conversational");
     // No score, weight, rank, or eligibility flag may be derived from the answer.
     expect(Object.keys(stored).sort()).toEqual([
+      "consentAcceptedAt",
+      "consentVersion",
       "createdAt",
       "id",
       "ilocanoProficiency",
@@ -191,6 +198,8 @@ describe("enrollValidator", () => {
     await enrollValidator(
       {
         ilocanoProficiency: "fluent",
+        consentAccepted: true,
+        consentVersion: "2026-10-21-v1",
         id: "VAL_deadbeef",
         createdAt: "1999-01-01T00:00:00.000Z",
         lastActiveAt: "1999-01-01T00:00:00.000Z",

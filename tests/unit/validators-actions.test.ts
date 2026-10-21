@@ -22,6 +22,7 @@ function createHarness(options: { findResult?: unknown; createError?: unknown } 
   let createError: unknown = options.createError ?? null;
 
   const validators: ValidatorsRepository = {
+    acceptConsent: async () => "accepted",
     create: vi.fn(async (profile) => {
       calls.push("create");
       if (createError) throw createError;
@@ -77,7 +78,10 @@ describe("runEnroll", () => {
   it("enrolls and returns only an identifier", async () => {
     const harness = createHarness();
 
-    const result = await runEnroll({ ilocanoProficiency: "fluent" }, harness.deps);
+    const result = await runEnroll(
+      { consentAccepted: true, consentVersion: "2026-10-21-v1", ilocanoProficiency: "fluent" },
+      harness.deps,
+    );
 
     expect(result).toEqual({ status: "enrolled", validatorId: expect.any(String) });
     expect(Object.keys(result).sort()).toEqual(["status", "validatorId"]);
@@ -101,7 +105,12 @@ describe("runEnroll", () => {
     // `strictObject` must reject an added key rather than strip it silently: a
     // stripped identity field would look like a clean request.
     const result = await runEnroll(
-      { ilocanoProficiency: "fluent", totalValidations: 9999 },
+      {
+        consentAccepted: true,
+        consentVersion: "2026-10-21-v1",
+        ilocanoProficiency: "fluent",
+        totalValidations: 9999,
+      },
       harness.deps,
     );
 
@@ -129,7 +138,12 @@ describe("runEnroll", () => {
     const harness = createHarness();
 
     const result = await runEnroll(
-      { ilocanoProficiency: "fluent", [field]: "somebody@example.com" },
+      {
+        consentAccepted: true,
+        consentVersion: "2026-10-21-v1",
+        ilocanoProficiency: "fluent",
+        [field]: "somebody@example.com",
+      },
       harness.deps,
     );
 
@@ -143,12 +157,17 @@ describe("runEnroll", () => {
     // the profile that reaches the database must contain only the approved keys.
     const harness = createHarness();
 
-    await runEnroll({ ilocanoProficiency: "fluent" }, harness.deps);
+    await runEnroll(
+      { consentAccepted: true, consentVersion: "2026-10-21-v1", ilocanoProficiency: "fluent" },
+      harness.deps,
+    );
 
     expect(harness.stored).toHaveLength(1);
     const keys = Object.keys(harness.stored[0] ?? {}).sort();
 
     expect(keys).toEqual([
+      "consentAcceptedAt",
+      "consentVersion",
       "createdAt",
       "id",
       "ilocanoProficiency",
@@ -193,7 +212,10 @@ describe("runEnroll", () => {
     const harness = createHarness();
     harness.createError = new FakeConfigurationFailure("no database");
 
-    const result = await runEnroll({ ilocanoProficiency: "fluent" }, harness.deps);
+    const result = await runEnroll(
+      { consentAccepted: true, consentVersion: "2026-10-21-v1", ilocanoProficiency: "fluent" },
+      harness.deps,
+    );
 
     expect(result).toEqual({ status: "failed", reason: "not_configured" });
   });
@@ -202,7 +224,10 @@ describe("runEnroll", () => {
     const harness = createHarness();
     harness.createError = new RepositoryError("validators.insert", "insert rejected");
 
-    const result = await runEnroll({ ilocanoProficiency: "fluent" }, harness.deps);
+    const result = await runEnroll(
+      { consentAccepted: true, consentVersion: "2026-10-21-v1", ilocanoProficiency: "fluent" },
+      harness.deps,
+    );
 
     expect(result).toEqual({ status: "failed", reason: "persistence" });
   });
@@ -211,7 +236,10 @@ describe("runEnroll", () => {
     const harness = createHarness();
     harness.createError = new RepositoryError("validators.insert", "insert rejected");
 
-    const result = await runEnroll({ ilocanoProficiency: "fluent" }, harness.deps);
+    const result = await runEnroll(
+      { consentAccepted: true, consentVersion: "2026-10-21-v1", ilocanoProficiency: "fluent" },
+      harness.deps,
+    );
 
     expect(result).not.toHaveProperty("validatorId");
     expect(JSON.stringify(result)).not.toMatch(/VAL_/);
@@ -223,7 +251,10 @@ describe("runEnroll", () => {
       detail: "duplicate key value violates unique constraint validators_pkey",
     });
 
-    const result = await runEnroll({ ilocanoProficiency: "fluent" }, harness.deps);
+    const result = await runEnroll(
+      { consentAccepted: true, consentVersion: "2026-10-21-v1", ilocanoProficiency: "fluent" },
+      harness.deps,
+    );
 
     const serialised = JSON.stringify(result);
     expect(serialised).not.toMatch(/duplicate key|constraint|validators_pkey/i);

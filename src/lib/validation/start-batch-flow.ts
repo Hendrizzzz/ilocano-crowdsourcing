@@ -22,6 +22,7 @@ export type StartBatchDecision =
   | { readonly kind: "start"; readonly batchId: string }
   | { readonly kind: "exhausted" }
   | { readonly kind: "no-identity" }
+  | { readonly kind: "consent_required" }
   /**
    * The attempt predates required proficiency. A dedicated kind rather than an
    * `error` message because the UI is different in the way that matters: retry
@@ -54,6 +55,7 @@ export function decideStartBatch(
     case "exhausted":
       return { kind: "exhausted" };
     case "failed":
+      if (outcome.reason === "consent_required") return { kind: "consent_required" };
       // Methodology enforcement, not a fault: the participant's next step is a
       // new screened attempt, not a retry, so this needs its own decision kind
       // rather than sharing the error message path.

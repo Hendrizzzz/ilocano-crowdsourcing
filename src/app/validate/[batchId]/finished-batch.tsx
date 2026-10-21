@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 
+import { ConsentRequired } from "@/components/onboarding/consent-required";
+
 import { Button } from "@/components/ui/button";
 import type { InterfaceLocale } from "@/lib/domain/locale";
 import { translatorFor } from "@/lib/i18n/copy";
@@ -184,6 +186,8 @@ export function FinishedBatch({ locale, gate }: FinishedBatchProps) {
           <span data-decision-message="true">{decision.message}</span>
         </p>
       ) : null}
+
+      {decision?.kind === "consent_required" ? <ConsentRequired /> : null}
 
       <div className="flex flex-col gap-3">
         {/*

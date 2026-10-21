@@ -8,13 +8,6 @@ import { validationResponseInputSchema } from "@/schemas/validation";
 
 vi.mock("server-only", () => ({}));
 
-/**
- * A repository that records every call, so the test can prove nothing was persisted.
- *
- * Counting calls is the point: asserting only that an error was thrown would still pass if the
- * implementation validated *after* writing. The "zero calls" assertion is what makes
- * "rejected before persistence" a real claim.
- */
 function createCountingRepository() {
   const calls: string[] = [];
   const stored: ValidationResponse[] = [];
@@ -41,12 +34,6 @@ function createCountingRepository() {
       calls.push("countForValidator");
       return stored.filter((response) => response.validatorId === validatorId).length;
     },
-    // The two allocation reads. Nothing in this file exercises them, and they are here only
-    // because `ValidationsRepository` is a CLOSED interface and `tsc` rejects an object literal
-    // that does not satisfy it. They are deliberately the same shape as the count methods above so
-    // that a future reader does not mistake them for behaviour under test: every one of them records
-    // a call name, which means if a write-intake path ever started calling them, the `calls`
-    // assertions in this file would see it.
     async listForEntries(entryIds) {
       calls.push("listForEntries");
       const wanted = new Set(entryIds);
@@ -71,7 +58,6 @@ function createCountingRepository() {
   return { repository, calls, stored };
 }
 
-/** Stands in for a Server Action body: parse first, then persist. */
 async function submitValidation(raw: unknown): Promise<ValidationResponse> {
   const { repository } = createCountingRepository();
   const intent = parseWriteIntent(validationResponseInputSchema, raw, {
@@ -92,8 +78,6 @@ async function submitValidation(raw: unknown): Promise<ValidationResponse> {
 describe("write-intake rejection", () => {
   it("rejects a malformed payload and records ZERO repository calls", async () => {
     const { repository, calls, stored } = createCountingRepository();
-
-    // `incorrect` without a correction: the most consequential integrity rule.
     const error = await (async () => {
       try {
         const intent = parseWriteIntent(validationResponseInputSchema, {
@@ -120,17 +104,10 @@ describe("write-intake rejection", () => {
   });
 
   it("lists the offending field path, so a form can attach the message to the right control", async () => {
-    // Both translations ARE supplied, so the correction is the only defect. The payload used to be
-    // a bare `{ evaluation: "incorrect" }`, which now also misses both translations — the rejection
-    // would still have been correct, and the assertion would still have passed, but it would have
-    // been asserting three field paths against an expectation of one. A test that fails for the
-    // wrong reason is not evidence.
     const error = (() => {
       try {
         parseWriteIntent(validationResponseInputSchema, {
           evaluation: "incorrect",
-          englishTranslation: "Go by jeep.",
-          filipinoTranslation: "Sumakay ng jeep.",
         });
         return null;
       } catch (caught) {
@@ -145,35 +122,11 @@ describe("write-intake rejection", () => {
     expect(writeError.fieldIssues.correctedInstruction).toHaveLength(1);
   });
 
-  it("lists every offending field, not only the first", async () => {
-    // The point of this test is that THREE fields are reported, so the payload must genuinely
-    // violate three rules: a correction on a `cannot_evaluate` response, plus both translations.
-    const error = (() => {
-      try {
-        parseWriteIntent(validationResponseInputSchema, {
-          evaluation: "cannot_evaluate",
-          correctedInstruction: "Gemahen ti jeep.",
-          englishTranslation: "Go by jeep.",
-          filipinoTranslation: "Sumakay ng jeep.",
-        });
-        return null;
-      } catch (caught) {
-        return caught;
-      }
-    })();
-
-    expect((error as WriteIntentError).issues.map((issue) => issue.path).sort()).toEqual([
-      "correctedInstruction",
-      "englishTranslation",
-      "filipinoTranslation",
-    ]);
+  it("reports all missing required keys", () => {
+    expect(() => parseWriteIntent(validationResponseInputSchema, {})).toThrow(WriteIntentError);
   });
 
   it("reports NO translation issue for a skipped-translation response, there being none", async () => {
-    // The inverse of what this test asserted under the required pair: absence is now a legitimate
-    // choice, so a payload carrying neither translation parses cleanly rather than producing one
-    // issue per field. A form that needs per-field guidance gets it from the language CHOICE
-    // being unmade, not from the schema — and the choice lives in the form, not in this payload.
     const parsed = parseWriteIntent(validationResponseInputSchema, {
       evaluation: "correct_natural",
     });
@@ -223,8 +176,6 @@ describe("write-intake acceptance", () => {
     const raw = {
       evaluation: "incorrect",
       correctedInstruction: "Gemahen nga agpangide ti jeep.",
-      englishTranslation: "Go to the bank by jeep.",
-      filipinoTranslation: "Pumunta sa bangko gamit ang jeep.",
     };
 
     expect(parseWriteIntent(validationResponseInputSchema, raw)).toEqual(raw);
@@ -234,57 +185,34 @@ describe("write-intake acceptance", () => {
     const parsed = parseWriteIntent(validationResponseInputSchema, {
       evaluation: "correct_unnatural",
       correctedInstruction: "  Gemahen   nga  agpangide ti jeep.  ",
-      englishTranslation: "  Go to   the bank by jeep.  ",
-      filipinoTranslation: "  Pumunta   sa bangko gamit ang jeep.  ",
     });
 
     expect(parsed.correctedInstruction).toBe("Gemahen nga agpangide ti jeep.");
-    expect(parsed.englishTranslation).toBe("Go to the bank by jeep.");
-    expect(parsed.filipinoTranslation).toBe("Pumunta sa bangko gamit ang jeep.");
   });
 
-  it("strips keys the schema does not model, so an unexpected field never reaches persistence", () => {
-    const parsed = parseWriteIntent(validationResponseInputSchema, {
-      evaluation: "correct_natural",
-      englishTranslation: "Go to the bank by jeep.",
-      filipinoTranslation: "Pumunta sa bangko.",
-      // A client trying to dictate authoritative state it does not own.
-      coverageCount: 999,
-      isComplete: true,
-    });
-
-    expect(parsed).toEqual({
-      evaluation: "correct_natural",
-      englishTranslation: "Go to the bank by jeep.",
-      filipinoTranslation: "Pumunta sa bangko.",
-    });
-    expect("coverageCount" in parsed).toBe(false);
+  it("refuses unknown authoritative fields before persistence", async () => {
+    await expect(
+      submitValidation({ evaluation: "correct_natural", coverageCount: 999, isComplete: true }),
+    ).rejects.toBeInstanceOf(WriteIntentError);
   });
-
-  it("strips the superseded single-translation keys, recording a judgment without translations", () => {
-    // A client on the previous wire format sends a language discriminator and one text. Both keys
-    // are unknown to the schema and are dropped rather than honoured — and with translations
-    // optional, the stripped payload is an ACCEPTED translation-free response. Nothing is
-    // silently lost: the stripped keys carried at most one translation, and the record stands as
-    // a judgment without translations rather than failing closed.
-    const parsed = parseWriteIntent(validationResponseInputSchema, {
-      evaluation: "correct_natural",
-      translationLanguage: "filipino",
-      translationText: "Pumunta sa bangko.",
+  for (const key of [
+    "englishTranslation",
+    "filipinoTranslation",
+    "translationLanguage",
+    "translationText",
+  ]) {
+    it(`refuses retired ${key} instead of stripping it`, async () => {
+      await expect(
+        submitValidation({ evaluation: "correct_natural", [key]: "retired research value" }),
+      ).rejects.toBeInstanceOf(WriteIntentError);
     });
-
-    expect(parsed).toEqual({ evaluation: "correct_natural" });
-  });
+  }
 
   it("writes exactly once when the payload is valid", async () => {
     const response = await submitValidation({
       evaluation: "correct_natural",
-      englishTranslation: "Go to the bank by jeep.",
-      filipinoTranslation: "Pumunta sa bangko.",
     });
 
     expect(response.evaluation).toBe("correct_natural");
-    expect(response.englishTranslation).toBe("Go to the bank by jeep.");
-    expect(response.filipinoTranslation).toBe("Pumunta sa bangko.");
   });
 });

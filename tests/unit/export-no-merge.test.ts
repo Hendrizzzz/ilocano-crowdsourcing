@@ -50,9 +50,8 @@ const response = (id: string, validatorId: string, english: string): ValidationR
   validatorId: validatorId as ValidationResponse["validatorId"],
   datasetEntryId: "E1",
   batchId: "batch_01",
-  evaluation: "correct_natural",
-  englishTranslation: english,
-  filipinoTranslation: `Filipino para sa ${validatorId}.`,
+  evaluation: "incorrect",
+  correctedInstruction: english,
   createdAt: "2026-09-02T12:00:00.000Z",
   updatedAt: "2026-09-02T12:00:00.000Z",
 });
@@ -203,17 +202,17 @@ describe("disagreement is exported, not resolved", () => {
     const records = buildExportRecords(SOURCES);
 
     expect(records).toHaveLength(2);
-    // Both texts present, each in its own record, with no field preferring one.
-    expect(records.map((record) => record.english_translation)).toEqual([
+    // Both corrections retain their own attribution.
+    expect(records.map((record) => record.corrected_instruction)).toEqual([
       VALIDATOR_ONE_ENGLISH,
       VALIDATOR_TWO_ENGLISH,
     ]);
     // The summary flags the entry rather than resolving it, and reports both validators.
     const summary = buildExportSummary([entry("E1")], SOURCES);
     expect(summary.by_entry[0]).toMatchObject({
-      requires_researcher_review: false,
+      requires_researcher_review: true,
       stored_responses: 2,
-      distinct_validators: 2,
+      distinct_attempts: 2,
     });
   });
 });

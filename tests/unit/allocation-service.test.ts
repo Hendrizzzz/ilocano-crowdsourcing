@@ -61,6 +61,8 @@ const profile: ValidatorProfile = {
   createdAt: TIMESTAMP,
   lastActiveAt: TIMESTAMP,
   totalValidations: 0,
+  consentVersion: "2026-10-21-v1",
+  consentAcceptedAt: "2026-10-21T00:00:00.000Z",
 };
 
 /** One active OD entry. `id` is the only field the tests vary, so this is a factory. */
@@ -127,6 +129,7 @@ function createFakes(options: FakeOptions = {}) {
   };
 
   const validators: ValidatorsRepository = {
+    acceptConsent: async () => "accepted",
     async create(profile_) {
       record("validators.create", profile_);
       return profile_;

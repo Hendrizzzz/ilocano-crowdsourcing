@@ -70,8 +70,7 @@ function uniqueViolation(over: { readonly detail?: string } = {}): RepositoryErr
 function evaluableResponse(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     evaluation: "correct_natural",
-    englishTranslation: "Go to the Baguio Athletic Bowl.",
-    filipinoTranslation: "Pumunta sa Baguio Athletic Bowl.",
+
     ...over,
   };
 }
@@ -125,6 +124,17 @@ function createRecordingDependencies(over: RecordingOptions = {}): Recording {
   return {
     calls,
     inserted,
+    validators: {
+      findById: async () => ({
+        id: VALIDATOR_ID,
+        ilocanoProficiency: "fluent",
+        createdAt: NOW_ISO,
+        lastActiveAt: NOW_ISO,
+        totalValidations: 0,
+        consentVersion: "2026-10-21-v1",
+        consentAcceptedAt: NOW_ISO,
+      }),
+    },
     batches: {
       async findById(id: string) {
         calls.push(`batches.findById:${id}`);
@@ -298,38 +308,17 @@ describe("recording a completed response", () => {
     );
   });
 
-  it("persists the validator's OWN translations for the VALIDATED sentence, byte for byte", async () => {
-    // Task 4.3's persistence half. The client half asserts what is submitted; this asserts what
-    // reaches the row, because a server that normalised, trimmed, defaulted, or paired a translation
-    // with the dataset's own wording would satisfy the form's test and corrupt the research record.
-    //
-    // The pair is deliberately NOT the correction's text: a translation is a translation, and
-    // asserting the correction had been substituted for it would pass on a bug.
-    const deps = createRecordingDependencies({ batch: A_BATCH });
-    const CORRECTION = "Iti Baguio Athletic Bowl ti pagtapon.";
-    const ENGLISH = "Go to the Baguio Athletic Bowl.";
-    const FILIPINO = "Pumunta sa Baguio Athletic Bowl.";
-
-    const result = await runSubmitValidation(
-      intentFor(
-        evaluableResponse({
-          evaluation: "incorrect",
-          correctedInstruction: CORRECTION,
-          englishTranslation: ENGLISH,
-          filipinoTranslation: FILIPINO,
-        }),
-      ),
-      deps,
-    );
-
-    expect(result.status).toBe("recorded");
-    const stored = deps.inserted[0] as Record<string, unknown>;
-    expect(stored["correctedInstruction"]).toBe(CORRECTION);
-    expect(stored["englishTranslation"]).toBe(ENGLISH);
-    expect(stored["filipinoTranslation"]).toBe(FILIPINO);
-    // Neither is the correction and neither is the other: a swap is the failure this catches.
-    expect(stored["englishTranslation"]).not.toBe(FILIPINO);
-    expect(stored["filipinoTranslation"]).not.toBe(ENGLISH);
+  it("refuses former translation keys before any repository call", async () => {
+    for (const key of ["englishTranslation", "filipinoTranslation", "translationChoice"]) {
+      const deps = createRecordingDependencies({ batch: A_BATCH });
+      const result = await runSubmitValidation(
+        intentFor(evaluableResponse({ [key]: "retired" })),
+        deps,
+      );
+      expect(result.status).toBe("failed");
+      expect(deps.calls).toEqual([]);
+      expect(deps.inserted).toEqual([]);
+    }
   });
 
   it("writes NO dataset field, so no correction or translation can reach the source instruction", async () => {
@@ -370,9 +359,7 @@ describe("recording a completed response", () => {
       "correctedInstruction",
       "createdAt",
       "datasetEntryId",
-      "englishTranslation",
       "evaluation",
-      "filipinoTranslation",
       "id",
       "updatedAt",
       "validatorId",
@@ -426,27 +413,12 @@ describe("recording a completed response", () => {
     expect(stored.correctedInstruction).toBe("Iti Baguio Athletic Bowl ti pagtapon.");
   });
 
-  it("REFUSES a whitespace-only translation, because a blank is not a skip", async () => {
-    // Absence is a legitimate choice; a blank in a SUPPLIED field is not. The validator chose
-    // the language and supplied nothing usable, and accepting that as a skip would record a
-    // choice the stored data contradicts — so the field schema refuses it before any rule runs,
-    // and the pair never reaches storage.
+  it("refuses a retired translation key even when blank", async () => {
     const deps = createRecordingDependencies({ batch: A_BATCH });
-
-    const result = await runSubmitValidation(
-      intentFor(
-        evaluableResponse({
-          evaluation: "correct_unnatural",
-          correctedInstruction: "Iti Baguio.",
-          englishTranslation: "   ",
-          filipinoTranslation: "\t\n ",
-        }),
-      ),
-      deps,
-    );
-
-    expect(result).toEqual({ status: "failed", reason: "invalid", issues: expect.anything() });
-    expect(deps.inserted).toEqual([]);
+    expect(
+      await runSubmitValidation(intentFor(evaluableResponse({ englishTranslation: "  " })), deps),
+    ).toMatchObject({ status: "failed", reason: "invalid" });
+    expect(deps.calls).toEqual([]);
   });
 
   it("REFUSES a whitespace-only correction even where no correction is allowed", async () => {
@@ -466,20 +438,14 @@ describe("recording a completed response", () => {
     expect(deps.inserted).toEqual([]);
   });
 
-  it("trims surrounding whitespace from a real translation rather than storing it", async () => {
-    // The positive half of the normalisation, and the one that matters for the stored text: a
-    // translation with a trailing newline is common from a textarea, and storing it verbatim makes two
-    // identical research values differ as strings.
+  it("preserves the corrected sentence while normalizing its surrounding whitespace", async () => {
     const deps = createRecordingDependencies({ batch: A_BATCH });
-
-    await runSubmitValidation(
-      intentFor(evaluableResponse({ englishTranslation: "  Go to the bowl.\n" })),
+    const result = await runSubmitValidation(
+      intentFor({ evaluation: "incorrect", correctedInstruction: "  Iti Baguio.  " }),
       deps,
     );
-
-    expect((deps.inserted[0] as Record<string, unknown>)["englishTranslation"]).toBe(
-      "Go to the bowl.",
-    );
+    expect(result.status).toBe("recorded");
+    expect((deps.inserted[0] as Record<string, unknown>).correctedInstruction).toBe("Iti Baguio.");
   });
 });
 
@@ -562,7 +528,7 @@ describe("what the write REFUSES, and what it never touches", () => {
     expect(stored.datasetEntryId).toBe("OD_2");
   });
 
-  it("applies the SEVEN integrity rules, and reports which field failed", async () => {
+  it("applies judgment integrity and strict response-field rules", async () => {
     // These are the rules already enforced twice — by `validationResponseInputSchema` and by the
     // database. The action is the third place they pass through, and the point of this test is that
     // the third place is not a third implementation.
@@ -570,11 +536,7 @@ describe("what the write REFUSES, and what it never touches", () => {
     // Seven, as before, but a different seven: the two translation-presence rules are gone —
     // absence is a skip now — and two blank-refusal cases take their place.
     const attempts: ReadonlyArray<readonly [string, unknown, string]> = [
-      [
-        "blank English translation",
-        evaluableResponse({ englishTranslation: "  " }),
-        "englishTranslation",
-      ],
+      ["blank English translation", evaluableResponse({ englishTranslation: "  " }), "response"],
       [
         "blank correction on incorrect",
         evaluableResponse({ evaluation: "incorrect", correctedInstruction: "  " }),
@@ -593,7 +555,7 @@ describe("what the write REFUSES, and what it never touches", () => {
       [
         "a translation on cannot_evaluate",
         { evaluation: "cannot_evaluate", englishTranslation: "Go." },
-        "englishTranslation",
+        "response",
       ],
       ["an unknown evaluation", evaluableResponse({ evaluation: "looks_wrong" }), "evaluation"],
       [

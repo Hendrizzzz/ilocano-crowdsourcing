@@ -24,6 +24,7 @@ const STORED_PROFILE = {
 function createHarness() {
   const calls: string[] = [];
   const validators: ValidatorsRepository = {
+    acceptConsent: async () => "accepted",
     create: vi.fn(async (profile) => {
       calls.push("create");
       return profile;

@@ -1,5 +1,9 @@
 # AGENTS.md
 
+## Current methodology update (2026-10-22)
+
+The owner-approved `consent-and-judgment-only-validation` change supersedes the older translation and completion instructions retained below for history. The active flow requires explicit informed consent before participation, stores the accepted notice version and server acceptance timestamp on the anonymous attempt, and collects only the existing judgment plus its conditional Ilocano correction. All research translation features and stored translation columns are removed; the public interface is English-only, with no ENG/FIL switcher or locale persistence. An entry is collection-complete as soon as one stored response is a valid evaluable judgment with its required non-blank correction. `cannot_evaluate` never completes an entry. Collection completion still does not adjudicate disagreements or make the mechanical export final thesis truth. Legacy attempts must explicitly agree before allocation or further submission; no consent is backfilled. The existing five-entry configured batch size remains unchanged by this change. Apply the forward migration and matching build together; see `docs/CONSENT-MIGRATION.md`.
+
 ## Project overview
 
 **Sadino Crowdsourcing Validation Platform** is a research-focused web application for crowdsourced validation of synthesized Ilocano local-navigation dataset entries for the Sadino thesis project.
@@ -1423,3 +1427,13 @@ The development roadmap contains a root-orchestrator-owned `Project Status` bloc
 - Update project status whenever the active change enters a meaningful lifecycle transition: proposed, implementing, verifying, blocked, verified, archived, or completed.
 - Record blockers and unresolved verification findings rather than hiding them.
 - After archiving a verified change, update the roadmap cursor to the next eligible objective but do not automatically begin that change unless the current orchestration request allows it.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

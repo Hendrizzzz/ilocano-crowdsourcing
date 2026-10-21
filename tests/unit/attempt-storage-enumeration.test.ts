@@ -341,27 +341,15 @@ describe("nothing under src/ reaches for storage that outlives the session", () 
  * it. This project has been bitten by that class of defect in its own documentation, so the comments
  * are pinned here rather than left to review.
  *
- * All 13 are one of two kinds, and neither is a stale description of the identity module:
  *
- *   1. THE MODULE'S OWN HISTORY (8, all in `browser-identity.ts`). That module moved away from
- *      `localStorage` and explains why at length, including design.md D5's rule that a legacy value is
- *      left unread and undeleted. Naming the storage it no longer uses is the content of those notes.
- *   2. THE INTERFACE LOCALE, WHICH USES A COOKIE (5, in `layout.tsx`, `ready/page.tsx`,
- *      `interface-locale-cookie.ts`). These contrast a cookie against the alternative that was
- *      rejected. They are about presentation state and were never about the attempt token, so this
- *      change did not make them stale — and one of them, `ready/page.tsx:83`, is a statement about
- *      `middleware`, which can read neither storage and would still be true of any of them.
+ * All eight quotations remain in browser-identity.ts and document its move to session-scoped
+ * identity. Locale retirement removed the former five comments in the locale cookie and pages.
  *
  * The pinned list is `file:line`, so a rename or a moved comment fails by name and a NEW mention fails
  * as an addition rather than as a silent widening of what this guard tolerates.
  */
 describe("every remaining `localStorage` mention under src/ is a deliberate quotation", () => {
   const ALLOWED: ReadonlyArray<readonly [location: string, why: string]> = [
-    ["src/app/layout.tsx:92", "interface locale: the cookie's rejected alternative"],
-    ["src/app/ready/page.tsx:82", "interface locale: `middleware` can read neither storage"],
-    ["src/lib/i18n/interface-locale-cookie.ts:15", "interface locale: why a cookie, not storage"],
-    ["src/lib/i18n/interface-locale-cookie.ts:26", "interface locale: what the cookie buys"],
-    ["src/lib/i18n/interface-locale-cookie.ts:28", "interface locale: the hydration cost avoided"],
     ["src/lib/validators/browser-identity.ts:23", "the module's own history: the heading"],
     ["src/lib/validators/browser-identity.ts:25", "the module's own history: what it used to do"],
     ["src/lib/validators/browser-identity.ts:32", "the module's own history: the wrong lifetime"],

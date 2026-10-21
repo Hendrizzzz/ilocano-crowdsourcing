@@ -121,11 +121,15 @@ describe("the diagnostic line itself", () => {
 describe("the seven refusal sites each emit exactly one privacy-safe line", () => {
   it("logs a throttled enrollment with the origin digest and no identifier", async () => {
     const lines: string[] = [];
-    const outcome = await runEnroll({ ilocanoProficiency: "fluent" }, onboardingDeps(), {
-      throttle: { check: () => false },
-      originKey: ORIGIN,
-      log: (line: string) => lines.push(line),
-    });
+    const outcome = await runEnroll(
+      { ilocanoProficiency: "fluent", consentAccepted: true, consentVersion: "2026-10-21-v1" },
+      onboardingDeps(),
+      {
+        throttle: { check: () => false },
+        originKey: ORIGIN,
+        log: (line: string) => lines.push(line),
+      },
+    );
     expect(outcome).toEqual({ status: "failed", reason: "throttled" });
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain("public enroll refused reason=throttled");
@@ -252,19 +256,27 @@ describe("the seven refusal sites each emit exactly one privacy-safe line", () =
   });
 
   it("stays silent on successes and on calls with no log sink", async () => {
-    const silent = await runEnroll({ ilocanoProficiency: "fluent" }, onboardingDeps(), {
-      throttle: { check: () => true },
-      originKey: ORIGIN,
-      log: () => {
-        throw new Error("must not log a success");
+    const silent = await runEnroll(
+      { ilocanoProficiency: "fluent", consentAccepted: true, consentVersion: "2026-10-21-v1" },
+      onboardingDeps(),
+      {
+        throttle: { check: () => true },
+        originKey: ORIGIN,
+        log: () => {
+          throw new Error("must not log a success");
+        },
       },
-    });
+    );
     expect(silent.status).toBe("enrolled");
 
-    const noSink = await runEnroll({ ilocanoProficiency: "fluent" }, onboardingDeps(), {
-      throttle: { check: () => false },
-      originKey: ORIGIN,
-    });
+    const noSink = await runEnroll(
+      { ilocanoProficiency: "fluent", consentAccepted: true, consentVersion: "2026-10-21-v1" },
+      onboardingDeps(),
+      {
+        throttle: { check: () => false },
+        originKey: ORIGIN,
+      },
+    );
     expect(noSink).toEqual({ status: "failed", reason: "throttled" });
   });
 });

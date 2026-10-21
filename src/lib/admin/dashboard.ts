@@ -30,7 +30,7 @@
  *     would report 100% while untouched entries exist, which is the silent-wrong-answer direction.
  *     Zero entries means 0%, not NaN — there is nothing to divide, and NaN on a research
  *     dashboard reads as a broken query. "Complete" is the shared `isEntryComplete` predicate:
- *     pooled coverage, not a count against a target.
+ *     judgment coverage, not a count against a target.
  */
 
 import type { DatasetEntry } from "@/schemas/dataset";
@@ -68,17 +68,16 @@ export interface DashboardRepositories {
 /**
  * The complete/incomplete partition of the dataset.
  *
- * Two buckets and no ladder: an entry is complete when its stored responses collectively cover
- * the package (`isEntryComplete`), and incomplete otherwise, however many responses it holds. An
+ * Two buckets and no ladder: an entry is complete when its stored responses contain a valid judgment (`isEntryComplete`), and incomplete otherwise, however many responses it holds. An
  * entry covered by one response and an entry covered by three are both complete, and the platform
  * does not rank them. The fuller approved figure list — totals, percentage, and diagnostics —
  * belongs to the `completion-metrics-and-export` change; this partition is the interim shape that
  * the corrected methodology makes true.
  */
 export interface CompletionBuckets {
-  /** Entries with no stored response establishing the complete package. */
+  /** Entries with no stored response establishing the valid judgment. */
   readonly incomplete: number;
-  /** Entries with at least one stored response establishing the complete package. */
+  /** Entries with at least one stored response establishing the valid judgment. */
   readonly complete: number;
 }
 
@@ -131,13 +130,13 @@ export interface DashboardOverview {
   /** Entry ids flagged for review, in dataset order. */
   readonly reviewEntryIds: readonly string[];
   /**
-   * Entry ids holding more than one qualifying package, in dataset order. Overlap from distinct
+   * Entry ids holding more than one valid judgment, in dataset order. Overlap from distinct
    * attempts — the uniqueness constraint makes same-attempt duplication impossible, so every
-   * extra package is a different attempt's work. A diagnostic, never an error and never a
+   * extra judgment is a different attempt's work. A diagnostic, never an error and never a
    * demotion: an overlapping entry is still complete.
    */
-  readonly extraPackageEntries: readonly string[];
-  /** Responses recorded after their entry already held a qualifying package. */
+  readonly overlappingJudgmentEntries: readonly string[];
+  /** Responses recorded after their entry already held a valid judgment. */
   readonly lateArrivalCount: number;
   /** Entry ids behind the late arrivals, in dataset order, without duplicates. */
   readonly lateArrivalEntryIds: readonly string[];
@@ -201,7 +200,7 @@ export async function loadDashboardOverview(
     complete: 0,
   };
   const reviewEntryIds: string[] = [];
-  const extraPackageEntries: string[] = [];
+  const overlappingJudgmentEntries: string[] = [];
   let lateArrivalCount = 0;
   const lateArrivalEntryIds: string[] = [];
   for (const entry of entries) {
@@ -217,9 +216,9 @@ export async function loadDashboardOverview(
     const qualifying = responses.filter(isQualifyingValidation);
     // More than one contributing response is overlap, not error: duplicates from one attempt are
     // structurally impossible, so each extra contribution is a distinct attempt's work.
-    if (qualifying.length > 1) extraPackageEntries.push(entry.id);
+    if (qualifying.length > 1) overlappingJudgmentEntries.push(entry.id);
     // Lateness orders by the SERVER clock: `createdAt` is minted at insert, never supplied by
-    // a client. A response stored after the entry's pooled coverage first held raced it.
+    // a client. A response stored after the entry's judgment coverage first held raced it.
     const firstAt = firstCoveredAt(responses);
     if (firstAt !== null) {
       const late = responses.filter((response) => response.createdAt > firstAt);
@@ -288,7 +287,7 @@ export async function loadDashboardOverview(
     evaluationDistribution,
     proficiencyBreakdown,
     reviewEntryIds,
-    extraPackageEntries,
+    overlappingJudgmentEntries,
     lateArrivalCount,
     lateArrivalEntryIds,
   };

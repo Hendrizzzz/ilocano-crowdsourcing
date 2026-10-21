@@ -48,8 +48,9 @@ import {
 /** Builds the action dependencies, or throws `ServerEnvError` when no database is configured. */
 function actionDependencies(): ValidationActionDependencies {
   getServerEnv();
-  const { batches, validations, entryReservations } = createSupabaseRepositories();
+  const { batches, validations, entryReservations, validators } = createSupabaseRepositories();
   return {
+    validators,
     batches,
     validations,
     // Decorated so a failed release is counted as an abandoned reservation before the core

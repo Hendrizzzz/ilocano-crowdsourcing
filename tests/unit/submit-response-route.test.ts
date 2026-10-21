@@ -252,8 +252,6 @@ describe("POST /api/validation-responses", () => {
         response: {
           evaluation: "incorrect",
           correctedInstruction: "ZebraQuagga correction sentence",
-          englishTranslation: "ZebraQuagga english sentence",
-          filipinoTranslation: "ZebraQuagga filipino sentence",
         },
       });
 
