@@ -16,7 +16,7 @@ disagreements, and exports the research data. Nothing in the public flow identif
 | Toolchain          | Node.js `>=24 <27`, pnpm `12.6.0`                                                                        |
 | Roadmap phase      | Phases 1-7 closed and archived; Phase 8's first slice (research export) complete; Phase 9 underway       |
 | Specs in force     | 28 capabilities, 177 requirements, 641 scenarios (`openspec/specs/`)                                     |
-| Test suite         | 112 unit files (2105 tests), 12 DOM files (137 tests), 18 integration files (305 tests)                  |
+| Test suite         | 113 unit files (1814 tests), 12 DOM files (155 tests), 19 integration files (313 tests)                  |
 | Research readiness | **NOT READY for Phase 11 distribution** — two operator-side gaps, see [Known gaps](#known-gaps)          |
 
 The consent/schema deployment procedure is [docs/CONSENT-MIGRATION.md](docs/CONSENT-MIGRATION.md).

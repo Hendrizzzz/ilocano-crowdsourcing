@@ -17,6 +17,6 @@
 
 ## 3. Integration and lifecycle
 
-- [ ] 3.1 Run lint, formatting, typecheck, all unit/DOM/integration tests, production build, mechanical design detection, and strict OpenSpec validation; record actual results and resolve every failure.
+- [x] 3.1 Run lint, formatting, typecheck, all unit/DOM/integration tests, production build, mechanical design detection, and strict OpenSpec validation; record actual results and resolve every failure.
 - [x] 3.2 Complete an independent implementation/spec review, including consent bypass attempts and removed-field search; resolve critical findings and warnings and record the report.
 - [ ] 3.3 Merge Apply after required CI checks, sync current requirements on a separate reviewed PR, then archive and merge the archive PR with updated roadmap and durable methodology documentation.

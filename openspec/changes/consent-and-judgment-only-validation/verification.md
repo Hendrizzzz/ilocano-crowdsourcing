@@ -34,3 +34,7 @@ Hosted preflight succeeded with the refreshed token: 38 attempts, 100 responses,
 zero populated translation fields. Private research/schema snapshots and rollout
 tooling are outside Git. Application of the forward migration and production
 verification are recorded in `docs/CONSENT-MIGRATION.md` after execution.
+
+Final local PostgreSQL run: 19 files / 313 tests passed. Production build completed
+with all 12 pages generated. The final CI run and hosted rollout are separate
+external checks and will be recorded with their actual outcomes.
