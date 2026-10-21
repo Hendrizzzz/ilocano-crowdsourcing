@@ -69,16 +69,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         >
           {t("skipToContent")}
         </a>
-        <div className="border-ink bg-paper-raised border-b-2">
-          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-8">
-            <p className="label-meta text-ink">
+        <header className="border-ink bg-paper-raised h-16 border-b-2">
+          <div className="mx-auto flex h-full w-full max-w-6xl items-center gap-3 px-5 sm:px-8">
+            <p className="font-display text-body text-ink flex items-center gap-3 font-bold tracking-widest uppercase">
               <span aria-hidden="true" className="text-accent">
                 ●
-              </span>{" "}
+              </span>
               Sadino
             </p>
           </div>
-        </div>
+        </header>
 
         <div className="relative z-0">{children}</div>
       </body>

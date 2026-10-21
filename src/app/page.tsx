@@ -28,9 +28,9 @@ export default async function HomePage() {
   return (
     <>
       <main id="main" className="mx-auto w-full max-w-6xl px-5 sm:px-8">
-        <div className="min-h-[calc(100svh-2.5rem)] pb-8">
+        <div className="min-h-[calc(100svh-4rem)] pb-8">
           {/* Hero ---------------------------------------------------------- */}
-          <section className="flex flex-col gap-6 py-10">
+          <section className="flex flex-col gap-6 pt-16 pb-6 sm:pt-20">
             <h1 className="text-display max-w-3xl">
               {t("landing.hero.title1")}
               <br />
@@ -44,7 +44,7 @@ export default async function HomePage() {
           </section>
 
           {/* Panels ------------------------------------------------------- */}
-          <section className="pt-10 pb-12" aria-labelledby="what-to-expect">
+          <section className="pt-6 pb-12" aria-labelledby="what-to-expect">
             <h2 id="what-to-expect" className="text-title">
               {t("landing.expectations.heading")}
             </h2>
