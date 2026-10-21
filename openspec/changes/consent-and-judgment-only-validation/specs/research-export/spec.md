@@ -70,7 +70,7 @@
 
 ### Requirement: Research exports preserve each judgment without translation fields
 
-The existing operator command and authenticated download SHALL produce raw and validated JSON and CSV documents with matching record keys and round-trippable escaping. Every stored response SHALL appear separately in the raw output, with response_id, attempt_id, self-reported proficiency, evaluation, correction, submission timestamp, judgment contribution, and its original category and source provenance. Translation text, language coverage flags and counts, translation choices, and missing-language reasons SHALL be absent everywhere, including document summaries and validated records. Entry summaries SHALL report raw responses, valid judgments, Boolean completion under entry-completion, and researcher review status. Overall totals SHALL be recomputable from the exported responses. All active categories, canonical unpadded identifiers, source-local numeric IDs, category names, original instructions, endpoints, scalar modes, and ordered Double Transit Mode pairs SHALL remain lossless. Attempts SHALL never be labeled as distinct humans. Exports SHALL remain protected and read-only.
+The existing operator command and authenticated download SHALL produce raw and validated JSON and CSV documents with matching record keys and round-trippable escaping. Every stored response SHALL appear separately in the raw output, with response_id, attempt_id, self-reported proficiency, evaluation, correction, submission timestamp, judgment contribution, and its original category and source provenance. Translation text, language coverage flags and counts, translation choices, and missing-language reasons SHALL be absent everywhere, including document summaries and validated records. Entry summaries SHALL report raw responses, valid judgments, Boolean completion under entry-completion, and researcher review status. Overall totals SHALL be recomputable from the exported responses. The validated document SHALL retain one mechanical candidate per complete entry, derived from the earliest valid judgment by server timestamp with the existing arbitrary response-ID tie-break and explicit review marking for disagreement or ties. All active categories, canonical unpadded identifiers, source-local numeric IDs, category names, original instructions, endpoints, scalar modes, and ordered Double Transit Mode pairs SHALL remain lossless. Attempts SHALL never be labeled as distinct humans. Exports SHALL remain protected and read-only.
 
 #### Scenario: Raw and validated documents contain no translation fields
 - **WHEN** the command or authenticated download generates its documents
@@ -78,7 +78,7 @@ The existing operator command and authenticated download SHALL produce raw and v
 
 #### Scenario: Corrections are never merged
 - **WHEN** two responses offer different corrections
-- **THEN** both raw records remain distinct and the validated document preserves their individual attribution and review status without inventing a preferred correction
+- **THEN** both raw records remain distinct; the validated document keeps the existing one-candidate-per-entry shape, uses the earliest valid judgment by server timestamp with smallest response ID as an arbitrary tie-break, preserves that response's attribution, and marks disagreement or ties for review
 
 #### Scenario: JSON and CSV agree
 - **WHEN** corrections contain commas, quotes, line breaks, or Ilocano characters
@@ -90,4 +90,4 @@ The existing operator command and authenticated download SHALL produce raw and v
 
 #### Scenario: Export does not adjudicate or write
 - **WHEN** either export entry point runs
-- **THEN** it performs no research-data write, chooses no winner among disagreements, and retains the existing meaning of the validated document as per-response validated Ilocano rather than thesis-adjudicated final data
+- **THEN** it performs no research-data write, performs no adjudication, and labels the validated document as a deterministic mechanical candidate pending thesis-approved adjudication rather than final research truth
