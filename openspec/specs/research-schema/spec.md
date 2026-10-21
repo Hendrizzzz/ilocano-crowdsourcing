@@ -407,6 +407,15 @@ because its integer provenance argument already supports the new values.
 
 The validations table SHALL have no research translation or translation-language columns. It SHALL retain the existing evaluation vocabulary, conditional correction constraints, response identity and attribution, foreign keys, and uniqueness per attempt and entry. The validators table SHALL add a nullable acceptance timestamp and notice-version pair, both absent for legacy attempts or both valid when present. New participation SHALL require current consent. The database submission and allocation boundaries SHALL independently enforce the consent gate. Research tables and privileged functions SHALL retain deny-public access and service-role-only execution.
 
+The database SHALL enforce that every stored proficiency is one of the five approved
+values or absent. On `batch_entries`, a position SHALL be present and greater than
+zero, and no two entries of one batch SHALL share a position. A position MAY be
+reused across different batches because ordering is scoped to each batch.
+
+A constraint violation SHALL reach the caller as a typed error naming the failed
+operation, and SHALL NOT be swallowed as a successful no-op. These existing
+nontranslation guarantees remain in force after translation retirement.
+
 #### Scenario: Database refuses an incomplete correction
 - **WHEN** a stored incorrect response omits its correction
 - **THEN** PostgreSQL rejects it independently of client validation
@@ -418,6 +427,97 @@ The validations table SHALL have no research translation or translation-language
 #### Scenario: Public callers cannot use the new functions
 - **WHEN** anon or authenticated roles call the revised privileged functions
 - **THEN** execution is refused
+
+#### Scenario: A second validation for the same pair is rejected by the database
+
+- **WHEN** a second validation is inserted for the same validator and the same dataset entry
+- **THEN** the database rejects the insert on the uniqueness constraint, independently of any
+  application check, and the caller receives a typed error rather than a success
+
+#### Scenario: Different validators may validate the same entry
+
+- **WHEN** two different anonymous validators each insert a validation for the same dataset entry
+- **THEN** both inserts succeed, because each attempt is independent and the platform preserves
+  overlapping research responses for review
+
+#### Scenario: The uniqueness constraint is asserted against a real database engine
+
+- **WHEN** the migration set is applied and the constraint is exercised
+- **THEN** a duplicate insert is rejected and a different validator's insert is accepted, proven
+  by the PostgreSQL integration harness rather than only by an application test
+
+#### Scenario: Only approved vocabulary is stored
+
+- **WHEN** a validation or validator row is written with a value outside the approved vocabulary
+- **THEN** the database rejects it, so an unapproved evaluation or proficiency label cannot enter
+  the research record even if application validation is bypassed
+
+#### Scenario: A correction is never written onto the dataset entry
+
+- **WHEN** a validation carrying a corrected Ilocano version is stored
+- **THEN** the corrected text is stored on the validation record, and the dataset entry's
+  instruction is unchanged, because the imported synthetic instruction is immutable research
+  material
+
+#### Scenario: A correction where none is allowed is rejected
+
+- **WHEN** a response with evaluation `correct_natural` is stored with a corrected sentence
+- **THEN** the database rejects it, because the original instruction is the validated sentence for
+  that response and a correction would contradict the stored evaluation
+
+#### Scenario: A response that no column constraint can catch is still rejected
+
+- **WHEN** a response supplies a correction where the evaluation does not take one, or omits the
+  correction where the evaluation requires one
+- **THEN** the database rejects it, because each of those combinations satisfies every per-column
+  check and is still a record the domain schema refuses
+
+#### Scenario: The consistency constraints do not refuse a legitimate response
+
+- **WHEN** a response supplies a non-blank correction for an evaluation that requires one,
+  or supplies no correction for `correct_natural` or `cannot_evaluate`
+- **THEN** the database accepts the internally consistent judgment, because a constraint
+  stricter than the domain rules would refuse legitimate research responses
+
+#### Scenario: A batch entry with no position is rejected
+
+- **WHEN** a `batch_entries` row is written with no position
+- **THEN** the database rejects it, because an entry with no recorded position has no place in
+  the order the server selected and the batch could not be replayed as the validator worked
+  through it
+
+#### Scenario: A position that is not positive is rejected
+
+- **WHEN** a `batch_entries` row is written with position `0` or with a negative position
+- **THEN** the database rejects it on `batch_entries_position_positive`, because positions are
+  1-based and a zero or negative position cannot denote a place in a batch
+
+#### Scenario: Position 1 is accepted, so the position constraint is not vacuous
+
+- **WHEN** a `batch_entries` row is written with position `1`
+- **THEN** the database accepts it, because a constraint that refused the first position would
+  refuse every position and would look like a guarantee while enforcing nothing
+
+#### Scenario: Two entries of one batch cannot share a position
+
+- **WHEN** two `batch_entries` rows of the same batch are written carrying the same position
+- **THEN** the database rejects the second on `batch_entries_batch_position_unique`, because a
+  batch order that is not total is not an order
+
+#### Scenario: One position may be reused across two different batches
+
+- **WHEN** two `batch_entries` rows in two different batches are written carrying the same
+  position
+- **THEN** the database accepts both, because the constraint that protects one batch's order
+  must not refuse two unrelated batches that happen to use the same number
+
+#### Scenario: The position constraints are asserted against a real database engine
+
+- **WHEN** the migration set is applied and each position constraint is exercised by name
+- **THEN** a missing, zero, negative, or duplicated-within-a-batch position is rejected on the
+  constraint that owns it, and position `1` and a position reused across two batches are
+  accepted, proven by the PostgreSQL integration harness rather than only by an application
+  test
 
 ### Requirement: Translation retirement uses an explicit forward migration
 
