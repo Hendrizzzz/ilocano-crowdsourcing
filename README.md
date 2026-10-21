@@ -39,49 +39,52 @@ pnpm run dev
 
 ### Environment variables
 
-`.env.example` is authoritative and explains every variable inline. Seven are required:
+`.env.example` is authoritative and explains every variable inline. Five are required for the
+application to run:
 
-| Variable                        | Scope          | Purpose                                                          |
-| ------------------------------- | -------------- | ---------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`      | browser bundle | Supabase project URL                                             |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | browser bundle | Publishable anon key                                             |
-| `SUPABASE_URL`                  | server only    | Same project URL, server read                                    |
-| `SUPABASE_ANON_KEY`             | server only    | Same publishable anon key, server read                           |
-| `SUPABASE_SERVICE_ROLE_KEY`     | server only    | Bypasses Row Level Security. Never in a `NEXT_PUBLIC_*` variable |
-| `ADMIN_OPERATOR_SECRETS`        | server only    | Comma-separated researcher credentials, one per person           |
-| `ADMIN_SESSION_SECRET`          | server only    | Session-signing key. Must differ from every operator credential  |
+| Variable                        | Scope          | Required | Purpose                                                          |
+| ------------------------------- | -------------- | -------- | ---------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`      | browser bundle | yes      | Supabase project URL                                             |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | browser bundle | yes      | Publishable anon key                                             |
+| `SUPABASE_URL`                  | server only    | yes      | Same project URL, server read                                    |
+| `SUPABASE_ANON_KEY`             | server only    | yes      | Same publishable anon key, server read                           |
+| `SUPABASE_SERVICE_ROLE_KEY`     | server only    | yes      | Bypasses Row Level Security. Never in a `NEXT_PUBLIC_*` variable |
 
-One optional variable:
+Three are optional. The two researcher variables are deliberately outside the required set: the
+public routes never read them, and requiring them would take the public site down in any
+environment that has not configured a researcher credential.
 
-| Variable                | Scope       | Purpose                                                                                                                                                            |
-| ----------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `OPS_ALERT_WEBHOOK_URL` | server only | HTTPS endpoint that breached operational rules POST their aggregate payload to. Unset means the researcher dashboard's operational panel is the only alert surface |
+| Variable                 | Scope       | Required | Purpose                                                                                                                                                            |
+| ------------------------ | ----------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ADMIN_OPERATOR_SECRETS` | server only | no       | Comma-separated researcher credentials, one per person. Empty means the researcher area refuses every request                                                      |
+| `ADMIN_SESSION_SECRET`   | server only | no       | Session-signing key. Must differ from every operator credential                                                                                                    |
+| `OPS_ALERT_WEBHOOK_URL`  | server only | no       | HTTPS endpoint that breached operational rules POST their aggregate payload to. Unset means the researcher dashboard's operational panel is the only alert surface |
 
 The browser-facing and server-facing Supabase pairs are deliberately separate names, not an
 alias: a `NEXT_PUBLIC_*` value is inlined into the client bundle at build time, and the service-role
-key must never be in that bundle. The client-environment validator refuses a service-role-shaped
-value in any `NEXT_PUBLIC_*` variable, so a mixed-up deploy fails loudly at boot.
-
-Leaving `ADMIN_OPERATOR_SECRETS` empty does not break the public site. It only makes the
-researcher area refuse every request, which is the intended default.
+key must never be in that bundle. A client-environment validator exists that refuses a
+service-role-shaped value in any `NEXT_PUBLIC_*` variable, but its only caller is the browser
+Supabase client, which nothing in the running application imports — so that check is **not**
+exercised at boot. Mixed-up credentials are caught by the server-side environment validator, which
+is the one that actually runs.
 
 ## Commands
 
-| Command                             | What it does                                                                     |
-| ----------------------------------- | -------------------------------------------------------------------------------- |
-| `pnpm run dev`                      | Development server                                                               |
-| `pnpm run build`                    | Production build                                                                 |
-| `pnpm run start`                    | Serve the production build                                                       |
-| `pnpm run lint`                     | ESLint, including the `sadino/no-privileged-imports` client/server boundary rule |
-| `pnpm run format:check`             | Prettier check over formatter-owned files                                        |
-| `pnpm run typecheck`                | `tsc --noEmit`                                                                   |
-| `pnpm run test:unit`                | Domain, schema, repository, and rendered-markup tests (Node environment)         |
-| `pnpm run test:dom`                 | Client-component tests driven with `createRoot` + React `act` in `happy-dom`     |
-| `pnpm run test:integration`         | Real PostgreSQL (PGlite/WASM) tests that apply the production migrations         |
-| `pnpm run test`                     | All three projects                                                               |
-| `pnpm run verify`                   | lint, format, typecheck, then the full test suite                                |
-| `pnpm run import:dataset`           | Import the synthetic dataset into the hosted project                             |
-| `pnpm run export:research -- <dir>` | Write the five-file research export to a dated directory                         |
+| Command                             | What it does                                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `pnpm run dev`                      | Development server                                                                                            |
+| `pnpm run build`                    | Production build                                                                                              |
+| `pnpm run start`                    | Serve the production build                                                                                    |
+| `pnpm run lint`                     | ESLint, including the `sadino/no-privileged-imports` client/server boundary rule                              |
+| `pnpm run format:check`             | Prettier check over formatter-owned files                                                                     |
+| `pnpm run typecheck`                | `tsc --noEmit`                                                                                                |
+| `pnpm run test:unit`                | Domain, schema, repository, and rendered-markup tests (Node environment)                                      |
+| `pnpm run test:dom`                 | Client-component tests driven with `createRoot` + React `act` in `happy-dom`                                  |
+| `pnpm run test:integration`         | Real PostgreSQL (PGlite/WASM) tests that apply the production migrations                                      |
+| `pnpm run test`                     | All three projects                                                                                            |
+| `pnpm run verify`                   | lint, format, typecheck, then the full test suite                                                             |
+| `pnpm run import:dataset`           | Import the synthetic dataset into the hosted project                                                          |
+| `pnpm run export:research -- <dir>` | Write the five-file research export to the directory you name. The operator convention is a dated destination |
 
 ## The participant flow
 
@@ -167,7 +170,11 @@ Boundaries that are enforced rather than documented:
 The production response carries a closed-by-default `Content-Security-Policy` (no `unsafe-eval`, no
 wildcards, no external origins) plus `X-Content-Type-Options`, `X-Frame-Options`,
 `Referrer-Policy`, `Strict-Transport-Security`, and `Permissions-Policy`. The researcher area
-additionally gets `Cache-Control: private, no-store` and `X-Robots-Tag: noindex, nofollow`.
+additionally gets `X-Robots-Tag: noindex, nofollow` and a `Cache-Control` that forbids shared
+caching — in practice `no-cache, must-revalidate`, because Next.js replaces the declared
+`private, no-store` on a dynamic response. The effective value is what matters: nothing in the
+researcher area is marked publicly cacheable, and every reuse re-runs the guard rather than
+replaying a stored decision.
 
 ## Documentation
 

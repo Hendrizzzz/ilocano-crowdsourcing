@@ -35,13 +35,13 @@ Read this once end to end, then use the routing tables at the top of each sectio
 | --- | --- | --- |
 | `README.md` | Orientation: what the project is, how to run it, what is not done | This repo |
 | `AGENTS.md` | Durable engineering rules: boundaries, privacy invariants, testing discipline, measurement conventions | This repo |
-| `docs/` | The three long-form documents: roadmap ledger, design system, deployment checklist, and this map | This repo |
+| `docs/` | The four long-form documents: roadmap ledger, design system, deployment checklist, and this map | This repo |
 | `data/` | The immutable synthetic dataset. One file. Content-hash protected | Research artifact — **never edited** |
 | `src/` | The application. Next.js App Router, `app` / `components` / `lib` / `schemas` / `styles` | Product code |
 | `tests/` | Three Vitest projects: `unit`, `dom`, `integration`, plus `fixtures/` and `tools/` | Product code |
 | `supabase/migrations/` | 16 plain-PostgreSQL migration files, applied in filename order | Database |
 | `scripts/` | `import-dataset.ts`, `export-research.ts` — the two operator entry points | Operator tooling |
-| `openspec/` | `specs/` (in force), `changes/` (active + `archive/`), `config.yaml` | Specification workflow |
+| `openspec/` | `specs/` (in force), `changes/` (an active change, if any, plus `archive/`), `config.yaml` | Specification workflow |
 | `.agents/skills/` | OpenSpec-generated skills. **Generated — never hand-edited** | OpenSpec CLI |
 | `.github/workflows/verify.yml` | CI: lint, format, typecheck, unit, integration, build, plus the dataset guard job | CI |
 | `research-backup-2026*`, `research-export-2026*` | Dated research backups and one clean export, kept in-tree as evidence | Research artifact — **never edited** |
@@ -78,7 +78,7 @@ data/merged-ilocano-synthetic-data.json        (immutable, SHA-256 protected)
         ▼                                             │  │  │
    validation_batches + batch_entries  ──────────────┘  │  │
         │                                             │  │  │
-        │  src/lib/validation/{session-service,validation-session,...}  │  │
+        │  src/lib/validation/{session-service,session,...}         │  │
         ▼                                             │  │  │
    validations  (judgment + optional correction + optional translations)
         │                                             │  │  │
@@ -157,9 +157,9 @@ A client component never imports `server-only`, `@supabase/supabase-js`, or the 
 environment module. `sadino/no-privileged-imports` in `eslint.config.mjs` fails the build on a
 violation, and the rule is separator-normalized so it fires on Windows paths too.
 
-Pure domain logic lives in `src/lib/domain/` and `src/lib/*/**-core.ts` files: no I/O, no
-framework, no database. Those are the units the `unit` project tests directly, and the reason the
-suite is fast.
+Pure domain logic lives in `src/lib/domain/` and in the `*-core.ts` files under
+`src/lib/<area>/`: no I/O, no framework, no database. Those are the units the `unit` project tests
+directly, and the reason the suite is fast.
 
 ---
 
@@ -247,7 +247,7 @@ Lifecycle, one stage per pull request, merge commits only:
 | Archive | `chore/archive-<scope>` | The change moved to `archive/`, the ledger updated |
 
 A change may set `skip_specs: true` in its `.openspec.yaml` when it is documentation-only. The
-`roadmap-readiness-reconciliation` change is the current example.
+archived `roadmap-readiness-reconciliation` change is an example.
 
 ---
 
@@ -272,7 +272,9 @@ These are enforced somewhere. The enforcement is named so you can find it.
 
 `supabase/migrations/` holds 16 plain-PostgreSQL files applied in filename order, one transaction
 per file. Three rules are load-bearing and are written down in `supabase/migrations/README.md`:
-plain PostgreSQL only, `auth.uid()` only inside an RLS policy, and no transaction control.
+plain PostgreSQL only, `auth.uid()` only inside an RLS policy, and no transaction control. Read
+that file for the rules, not for the inventory — its "Current contents" table lists 4 of the 16
+files. The table below is the full list.
 
 | File | Creates or changes |
 | --- | --- |
@@ -327,8 +329,10 @@ Three Vitest projects, split by what the test needs to touch. The split is in
 (1 file, 7 tests). It is also inside the integration project, so it is counted in the 18 / 305
 above.
 
-`tests/fixtures/` holds shared fixtures; `tests/tools/` holds test-side helpers (alias
-registration, a shell worklist re-derivation, a write-capable sample).
+`tests/fixtures/` holds shared fixtures and helpers (`alias-resolver.mjs`, `register-alias.mjs`,
+`write-capable-sample.ts`); `tests/tools/` holds one test-side tool
+(`rederive-shell-worklist.mjs`). The validation-session component itself is a route component at
+`src/app/validate/[batchId]/validation-session.tsx`, not a library module.
 
 ### 8.1 The local-versus-CI caveat
 
