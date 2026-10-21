@@ -74,7 +74,7 @@ Screening SHALL retain “How comfortable are you with Ilocano?” and the five 
 
 ### Requirement: The initial desktop view shows the full expectation section
 
-At 1280 by 720 and 1440 by 900 CSS pixels at default zoom, the landing header, introduction, start action, What to expect heading, and all three complete expectation cards SHALL fit in the initial viewport. The landing page SHALL keep the existing fonts, warm surfaces, visible borders, hard offset shadows, accent colors, and softened corners. At narrower widths and increased zoom, content SHALL reflow through ordinary vertical scrolling without clipped cards, horizontal overflow, or a fixed-height content trap. The separate research-use section SHALL remain fully readable below this introduction.
+At 1920 by 1080 and 1440 by 900 CSS pixels at default zoom, the landing header, introduction, start action, What to expect heading, and all three complete expectation cards SHALL fit in the initial viewport. The landing page SHALL keep the existing fonts, warm surfaces, visible borders, hard offset shadows, accent colors, and softened corners. At narrower widths and increased zoom, content SHALL reflow through ordinary vertical scrolling without clipped cards, horizontal overflow, or a fixed-height content trap. The separate research-use section SHALL remain fully readable below this introduction.
 
 #### Scenario: Expectation cards are completely visible on desktop
 - **WHEN** the landing page is opened at either target desktop size

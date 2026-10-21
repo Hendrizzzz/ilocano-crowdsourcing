@@ -94,7 +94,6 @@ verified against a real PostgreSQL engine via PGlite, which evaluates the same S
 constraints, foreign keys, and RLS — but that is not the same as verifying against Supabase, and
 applying them to a project is a separate deployment step recorded in `docs/ROADMAP.md`.
 
-
 The current forward migration `20261021120000_consent_and_judgment_only.sql` retires
 research translation columns and v1 allocation/submission functions, introduces the
 consent receipt pair and receipt RPC, and provides judgment-only v2 allocation/submission.

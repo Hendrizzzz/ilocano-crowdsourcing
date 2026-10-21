@@ -29,14 +29,14 @@ export default async function HomePage() {
     <>
       <main id="main" className="mx-auto w-full max-w-6xl px-5 sm:px-8">
         {/* Hero ---------------------------------------------------------- */}
-        <section className="border-ink flex flex-col gap-5 border-b-2 py-8 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-end md:gap-8">
+        <section className="border-ink flex flex-col gap-5 border-b-2 py-8">
           <h1 className="text-display max-w-3xl">
             {t("landing.hero.title1")}
             <br />
             {t("landing.hero.title2")}
           </h1>
 
-          <div className="flex flex-col items-start gap-5 md:pb-1">
+          <div className="flex flex-col items-start gap-5">
             <p className="text-lead text-ink-muted">{t("landing.hero.lead")}</p>
             <LandingAction locale={locale} />
           </div>

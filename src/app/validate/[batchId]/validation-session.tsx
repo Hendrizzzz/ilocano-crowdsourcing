@@ -238,6 +238,7 @@ async function postQueuedSave(item: QueuedSave): Promise<SubmitValidationResult>
     reason === "invalid" ||
     reason === "unknown_batch" ||
     reason === "not_in_batch" ||
+    reason === "consent_required" ||
     reason === "not_configured" ||
     reason === "persistence"
   ) {

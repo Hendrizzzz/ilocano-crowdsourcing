@@ -152,11 +152,12 @@ describe("POST /api/validation-responses", () => {
     expect(h.submitCalls).toHaveLength(0);
   });
 
-  it("maps unknown_batch to 404 and not_in_batch to 422", async () => {
+  it("maps batch and consent refusals to their HTTP statuses", async () => {
     h.envAvailable = true;
     for (const [reason, code] of [
       ["unknown_batch", 404],
       ["not_in_batch", 422],
+      ["consent_required", 403],
     ] as const) {
       h.submitCalls.length = 0;
       h.submitScript.length = 0;
