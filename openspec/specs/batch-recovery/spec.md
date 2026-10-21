@@ -150,16 +150,6 @@ the participant's lifetime responses, or a hint that another batch exists.
 - **WHEN** the offer is rendered
 - **THEN** the only identifier on it is the one embedded in the batch's own address, and no proficiency, no screening answer, and no timestamp of the validator's activity appears
 
-### Requirement: The recovery offer is presented in both interface languages
-
-The interrupted-batch sentence, its two counts, and its resumption affordance label SHALL be presented in
-the active interface language, which is English or Filipino.
-
-#### Scenario: Both interface languages carry the offer
-
-- **WHEN** the active interface language is English, and separately when it is Filipino
-- **THEN** the interrupted-batch sentence, its counts, and its affordance label are presented in that language
-
 ### Requirement: The lookup is keyed on the anonymous identifier and the batch is named by the server
 
 The lookup SHALL be requested with the anonymous validator identifier the browser already holds, and the

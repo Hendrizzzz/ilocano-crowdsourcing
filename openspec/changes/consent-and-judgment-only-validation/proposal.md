@@ -25,6 +25,8 @@ Participants need an explicit agreement to research data use and a readable expl
 - `validator-onboarding`: Consent before enrollment, research-use disclosure, fully visible expectation cards, and English-only resume copy.
 - `domain-contracts`: Judgment/correction-only response contract and coverage rule.
 - `entry-completion`: Completion from a valid stored judgment without translations.
+- `batch-completion`: Remove the retired bilingual finished-card contract while preserving checkpoint behavior.
+- `batch-recovery`: Remove the retired bilingual recovery-offer contract.
 - `batch-allocation`: Database eligibility uses judgment-only completeness.
 - `research-schema`: Forward migration for consent metadata, translation-column removal, and revised privileged RPCs and constraints.
 - `validation-experience`: Label-only evaluation choices, no translation step, and no validation-heading paragraph.

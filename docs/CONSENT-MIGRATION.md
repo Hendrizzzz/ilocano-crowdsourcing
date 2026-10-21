@@ -51,7 +51,30 @@ that later requests cannot change the counts. Repeat the check after pausing wri
    nontranslation research value. Report the hosted result separately from Git
    merge and CI results.
 
-## Recovery
+## Hosted execution record (2026-10-22)
+
+The exact forward migration committed through the configured project's Management
+API after Apply CI run `39636210738` passed. Collection was quiesced by taking table
+locks and revoking `INSERT`, `UPDATE`, and `DELETE` from `service_role` on validators,
+validations, validation_batches, and batch_entries. The original twelve write
+grants were recorded privately before the pause and restored exactly after the
+matching Apply merge `a07cf51` deployed successfully to production.
+
+The paused snapshot still held 38 attempts and 100 responses, with zero populated
+translation values. Every nontranslation research value and row count compared
+equal after migration. All historical consent receipts were null. Both v1 RPCs
+were retired; the new receipt, allocation, and submission functions deny public
+roles. Live PostgREST checks refused a legacy batch submission with
+`consent_required` and denied anonymous consent recording. A service-role probe
+exercised a fresh receipt, allocation, judgment submission, and idempotent retry
+inside one rolled-back transaction, leaving no probe participation data.
+
+Production `/start` returned HTTP 200 with the current consent agreement before
+collection writes were restored. Recovery snapshots remain outside Git under the
+operator's private Codex backup directory. No credential or research-row content
+is included in this record.
+
+## Recovery procedure
 
 If migration application fails, roll back its transaction before restoring the
 previous collection permissions. Confirm the old functions and columns still exist.

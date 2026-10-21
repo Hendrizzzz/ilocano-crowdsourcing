@@ -75,7 +75,7 @@ stripped.
 
 - **WHEN** an enrolled validator profile is read back
 - **THEN** it exposes only an opaque identifier, the self-reported screening answer, the activity
-  timestamps, and the validation counter
+  timestamps, the validation counter, and the consent notice version and acceptance timestamp
 
 ### Requirement: The anonymous identifier is kept in browser-local storage
 
@@ -214,45 +214,6 @@ nothing to restore across a session boundary and no participant to recognise acr
 > hardcoded `null`. A field that is always `null` reads as though something is using it, which is
 > what let the defect survive a full green suite.
 
-### Requirement: The resume affordance describes a session, not a returning person
-
-The landing page's resume control SHALL ask the approved question about continuing within the current
-browser session, and its copy SHALL NOT state or imply that the platform remembers a person from a
-previous visit, because under session-scoped storage it holds nothing from a previous session.
-
-The copy for this control SHALL exist in both interface languages with the same meaning, and neither
-language SHALL be the weaker or shorter rendering of the other.
-
-#### Scenario: The resume copy claims only what session-scoped storage can deliver
-
-- **WHEN** the resume control and its explanation are rendered
-- **THEN** they refer to continuing in this browser session and make no claim about having taken part
-  on this browser before
-
-#### Scenario: The resume copy exists in both languages with the same meaning
-
-- **WHEN** the interface is switched to either supported language and the resume control is rendered
-- **THEN** the title, explanation, and every outcome message are present and readable, and neither
-  version claims recognition across browser sessions
-
-### Requirement: The participation and privacy notice is shown before enrollment
-
-Before an enrollment can be completed, the participant SHALL be shown that taking part is
-voluntary, that they may stop at any time, and that no name, email address, student ID, or phone
-number is collected. The notice SHALL be presented on the screening screen, so it is encountered
-before the screening answer is submitted rather than only on a page a participant may not read.
-
-#### Scenario: The notice precedes the screening answer
-
-- **WHEN** the screening screen is presented
-- **THEN** the voluntary-participation and privacy statements are visible on the same screen as
-  the screening question
-
-#### Scenario: Declining is possible
-
-- **WHEN** the notice states that participation is voluntary
-- **THEN** the visitor can leave the screen and complete no enrollment, with nothing persisted
-
 ### Requirement: Enrollment failure is reported honestly
 
 When enrollment cannot complete, the participant SHALL be told so in plain language, and the
@@ -280,43 +241,6 @@ recorded for the operator; it SHALL NOT be rendered to the participant.
 - **WHEN** a submission is rejected by validation
 - **THEN** the message is attached to the screening control it concerns so the participant can see
   which answer was refused
-
-### Requirement: Proficiency is required and the screening question is the only question asked
-
-The screening screen SHALL present exactly the approved question, exactly the approved supporting
-copy, and exactly the five approved choices, in the approved order. A submission carrying a
-proficiency value outside those five SHALL be rejected before any persistence operation is
-attempted.
-
-A submission with no proficiency choice selected SHALL be refused as invalid, and no enrollment
-SHALL be attempted for it. There is no decline path: the corrected methodology requires exactly
-one approved Ilocano proficiency option before continuing. Profiles created before this change
-that record no screening answer remain valid and SHALL NOT be given a fabricated value, and no
-retroactive constraint SHALL rewrite them.
-
-#### Scenario: All five approved choices are offered in order
-
-- **WHEN** the screening screen is rendered
-- **THEN** the approved question and supporting copy are shown together with exactly the five
-  approved choices, presented in the approved order
-
-#### Scenario: An unapproved proficiency value is rejected before persistence
-
-- **WHEN** a screening submission carries a proficiency value that is not one of the five approved
-  choices
-- **THEN** the submission is rejected and no persistence operation is attempted
-
-#### Scenario: A submission with no choice is refused without enrolling
-
-- **WHEN** a visitor activates Continue without selecting a proficiency choice
-- **THEN** no enrollment is attempted, no validator profile is created, and the missing answer is
-  identified on the screening control
-
-#### Scenario: No proficiency-derived value is stored or shown
-
-- **WHEN** a validator profile is produced from a screening answer
-- **THEN** the profile contains no score, weight, rank, or eligibility flag derived from the
-  answer, and no such value is displayed anywhere in the public experience
 
 ### Requirement: An onboarding write is single-flight, and completed onboarding enters the validation flow
 
@@ -444,3 +368,27 @@ SHALL create no validator row, store no identifier, and reveal nothing about oth
 
 - **WHEN** a validator enrolls once per browser session through the normal screening flow
 - **THEN** the enrollment succeeds exactly as before with no throttled outcome
+
+### Requirement: Screening combines the approved proficiency question with explicit agreement
+
+Screening SHALL retain “How comfortable are you with Ilocano?” and the five existing ordered choices, with no derived proficiency score. It SHALL also show the research-use explanation and consent agreement defined by informed-consent. The notice SHALL precede enrollment and the response SHALL not be persisted until both required inputs are valid. Resume copy SHALL describe continuing the current browser session in English without implying recognition of a distinct human or overwriting their stored screening answer.
+
+#### Scenario: Consent does not change the screening scale
+- **WHEN** the screening screen is rendered
+- **THEN** the original five proficiency values remain available in order and the separate agreement starts unchecked
+
+#### Scenario: Declining leaves no attempt
+- **WHEN** a visitor leaves without agreeing
+- **THEN** no profile is created
+
+### Requirement: The initial desktop view shows the full expectation section
+
+At 1920 by 1080 and 1440 by 900 CSS pixels at default zoom, the landing header, introduction, start action, What to expect heading, and all three complete expectation cards SHALL fit in the initial viewport. The landing page SHALL keep the existing fonts, warm surfaces, visible borders, hard offset shadows, accent colors, and softened corners. At narrower widths and increased zoom, content SHALL reflow through ordinary vertical scrolling without clipped cards, horizontal overflow, or a fixed-height content trap. The separate research-use section SHALL remain fully readable below this introduction.
+
+#### Scenario: Expectation cards are completely visible on desktop
+- **WHEN** the landing page is opened at either target desktop size
+- **THEN** the bottom border and content of all three expectation cards are visible without scrolling
+
+#### Scenario: Mobile remains readable
+- **WHEN** the page is opened at 390 by 844 or 320 by 568 CSS pixels
+- **THEN** every card can be read in full through normal vertical scrolling and there is no horizontal overflow
