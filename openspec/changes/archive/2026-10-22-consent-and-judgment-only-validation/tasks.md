@@ -19,4 +19,4 @@
 
 - [x] 3.1 Run lint, formatting, typecheck, all unit/DOM/integration tests, production build, mechanical design detection, and strict OpenSpec validation; record actual results and resolve every failure.
 - [x] 3.2 Complete an independent implementation/spec review, including consent bypass attempts and removed-field search; resolve critical findings and warnings and record the report.
-- [ ] 3.3 Merge Apply after required CI checks, sync current requirements on a separate reviewed PR, then archive and merge the archive PR with updated roadmap and durable methodology documentation.
+- [x] 3.3 Merge Apply after required CI checks, sync current requirements on a separate reviewed PR, then archive and merge the archive PR with updated roadmap and durable methodology documentation — done: Apply merged as PR #237 (`a07cf51`), Sync merged as PR #238 (`e14aa3b`), archive in flight on this branch with the ledger at 56 archived changes, specs 29/29, and the durable methodology note in `AGENTS.md`
