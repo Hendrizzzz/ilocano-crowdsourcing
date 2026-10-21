@@ -22,7 +22,7 @@ describe("consent repository acknowledgement", () => {
         from,
       } as unknown as SupabaseClientLike);
       expect(await repository.acceptConsent(ID, CONSENT_NOTICE_VERSION, AT)).toBe(data);
-      expect(rpc).toHaveBeenCalledExactlyOnceWith("record_attempt_consent_v1", {
+      expect(rpc).toHaveBeenCalledExactlyOnceWith("record_attempt_consent_v2", {
         p_validator_id: ID,
         p_consent_version: CONSENT_NOTICE_VERSION,
         p_accepted_at: AT,

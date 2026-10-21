@@ -160,9 +160,9 @@ describe("runSubmitResponse", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("rejects retired research fields before any RPC", async () => {
+  it("rejects unknown language-discriminator fields before any RPC", async () => {
     const { repository, calls } = createRecordingRepository();
-    for (const key of ["englishTranslation", "filipinoTranslation", "translationChoice"]) {
+    for (const key of ["translationLanguage", "translationText", "translationChoice"]) {
       const result = await runSubmitResponse(
         intent({ response: { evaluation: "correct_natural", [key]: "retired" } }),
         { validations: repository, now: DEPS_NOW },

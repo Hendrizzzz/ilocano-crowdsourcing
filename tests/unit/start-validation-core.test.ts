@@ -112,7 +112,7 @@ function createScenarioDependencies(over: Scenario = {}) {
               createdAt: "2026-09-30T00:00:00.000Z",
               lastActiveAt: "2026-09-30T00:00:00.000Z",
               totalValidations: 0,
-              consentVersion: "2026-10-21-v1",
+              consentVersion: "2026-10-22-v2",
               consentAcceptedAt: "2026-10-21T00:00:00.000Z",
             }
           : null;

@@ -6,6 +6,26 @@ import { RESEARCHER_EXPORT } from "@/lib/admin/routes";
 
 import type { DashboardOverview } from "@/lib/admin/dashboard";
 
+/**
+ * The overview figures, as pure markup over already-loaded data.
+ *
+ * Split from the page so the figures are unit-testable without a database, a credential, or a
+ * router: every number on this screen arrives as a prop, and a test that renders it with a
+ * hand-counted overview proves the screen shows what the service computed rather than what a
+ * mock returned. There is deliberately no client component here — links are plain anchors, so
+ * this screen ships zero JavaScript of its own.
+ *
+ * ENGLISH CHROME, and that is consistency rather than an omission. No page under
+ * `src/app/researcher/` uses the interface-locale mechanism, and the research DATA on this
+ * screen (Ilocano instructions, corrections, both translations) is rendered as stored regardless
+ * of locale. Localizing the chrome while the sign-in page beside it stays English would be the
+ * half-localized instrument the copy catalog exists to prevent.
+ *
+ * No placeholder numbers anywhere: every figure renders from the overview object, and an empty
+ * dataset renders real zeroes. A zero on a research dashboard reads as a measurement, so a zero
+ * here IS one.
+ */
+
 function Figure({
   label,
   value,
@@ -203,7 +223,7 @@ export function OverviewView({ overview }: { overview: DashboardOverview }) {
               <p className="text-body text-ink">
                 No entries currently meet the review rule. One lands here when its qualifying
                 validators disagree on evaluation, or when more than one distinct correction was
-                submitted.
+                submitted, never over translation wording alone.
               </p>
             ) : (
               <ul className="space-y-2">

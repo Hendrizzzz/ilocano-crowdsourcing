@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { StrictMode } from "react";
 
 import { translatorFor } from "@/lib/i18n/copy";
 import type {
@@ -127,6 +128,79 @@ afterEach(async () => {
 });
 
 describe("the gate proves before it presents", () => {
+  it("leaves the loading shell on a rejected ownership request", async () => {
+    view = mount(
+      <OwnedSessionGate
+        locale="en"
+        batchId={BATCH_ID}
+        position={undefined}
+        openSession={() => Promise.reject(new Error("offline"))}
+      />,
+    );
+    await view.settle();
+    expect(view.container.textContent).toContain(t("validate.failed.label"));
+    expect(view.all('[data-skeleton="validation"]')).toHaveLength(0);
+  });
+  it("rechecks a changed batch and ignores the previous batch's late result", async () => {
+    let resolve!: (value: ValidationSessionOutcome) => void;
+    h.hold = {
+      promise: new Promise((res) => {
+        resolve = res;
+      }),
+      resolve: (value) => resolve(value),
+    };
+    mountGate();
+    await view!.settle();
+    h.hold = null;
+    h.result = { status: "failed", reason: "persistence" };
+    view!.rerender(
+      <OwnedSessionGate
+        locale="en"
+        batchId="B_NEW"
+        position={undefined}
+        openSession={openSessionStub}
+      />,
+    );
+    await view!.settle();
+    await view!.settle(() => resolve(presenting()));
+    expect(h.requests.map((request) => request.batchId)).toEqual([BATCH_ID, "B_NEW"]);
+    expect(view!.container.textContent).toContain(t("validate.failed.label"));
+    expect(view!.container.textContent).not.toContain(SENTENCE);
+  });
+  it("rechecks an explicit position on the same batch", async () => {
+    h.result = presenting();
+    mountGate();
+    await view!.settle();
+    view!.rerender(
+      <OwnedSessionGate
+        locale="en"
+        batchId={BATCH_ID}
+        position={2}
+        openSession={openSessionStub}
+      />,
+    );
+    await view!.settle();
+    expect(h.requests.map((request) => request.position)).toEqual([undefined, 2]);
+  });
+  it("presents the owned entry after StrictMode effect replay with one ownership request", async () => {
+    h.result = presenting();
+    view = mount(
+      <StrictMode>
+        <OwnedSessionGate
+          locale="en"
+          batchId={BATCH_ID}
+          position={undefined}
+          openSession={openSessionStub}
+        />
+      </StrictMode>,
+    );
+    await view.settle();
+
+    expect(h.requests).toHaveLength(1);
+    expect(view.container.textContent).toContain(SENTENCE);
+    expect(view.all('[data-skeleton="validation"]')).toHaveLength(0);
+  });
+
   it("renders a neutral shell with no sentence while the proof is in flight", async () => {
     let resolve!: (value: ValidationSessionOutcome) => void;
     const promise = new Promise<ValidationSessionOutcome>((res) => {

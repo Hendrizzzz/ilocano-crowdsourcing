@@ -1,3 +1,4 @@
+import { CONSENT_NOTICE_VERSION } from "@/lib/validators/consent";
 import { describe, expect, it, vi } from "vitest";
 
 import { RepositoryError, type ValidatorsRepository } from "@/lib/repositories";
@@ -86,7 +87,7 @@ function request(proficiency: EnrollmentRequest["ilocanoProficiency"]): Enrollme
   return {
     ilocanoProficiency: proficiency,
     consentAccepted: true,
-    consentVersion: "2026-10-21-v1",
+    consentVersion: CONSENT_NOTICE_VERSION,
   };
 }
 
@@ -199,7 +200,7 @@ describe("enrollValidator", () => {
       {
         ilocanoProficiency: "fluent",
         consentAccepted: true,
-        consentVersion: "2026-10-21-v1",
+        consentVersion: CONSENT_NOTICE_VERSION,
         id: "VAL_deadbeef",
         createdAt: "1999-01-01T00:00:00.000Z",
         lastActiveAt: "1999-01-01T00:00:00.000Z",

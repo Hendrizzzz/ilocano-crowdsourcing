@@ -60,6 +60,8 @@ const response = (id: string, validatorId: string, entryId: string): ValidationR
   datasetEntryId: entryId,
   batchId: "batch_01",
   evaluation: "correct_natural",
+  englishTranslation: "Go to the park.",
+  filipinoTranslation: "Pumunta sa parke.",
   createdAt: AT,
   updatedAt: AT,
 });

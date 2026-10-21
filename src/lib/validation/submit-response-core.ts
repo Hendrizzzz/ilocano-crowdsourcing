@@ -63,6 +63,8 @@ function buildRpcInput(
     datasetEntryId: intent.datasetEntryId,
     evaluation: intent.response.evaluation,
     correctedInstruction: intent.response.correctedInstruction ?? null,
+    englishTranslation: intent.response.englishTranslation ?? null,
+    filipinoTranslation: intent.response.filipinoTranslation ?? null,
     createdAt: timestamp,
   };
 }

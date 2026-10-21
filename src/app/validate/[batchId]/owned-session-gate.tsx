@@ -73,7 +73,16 @@ export type OwnedSessionGatePropsAreExactlyTheseFour =
  * out. The attempt identity itself never enters the URL on any path, so
  * no `VAL_` reaches history, logs, or the address bar.
  */
-export function OwnedSessionGate({
+export function OwnedSessionGate(props: OwnedSessionGateProps) {
+  return (
+    <OwnedSessionGateRequest
+      key={`${props.batchId}:${props.position ?? "first-unanswered"}`}
+      {...props}
+    />
+  );
+}
+
+function OwnedSessionGateRequest({
   locale,
   batchId,
   position,
@@ -82,24 +91,25 @@ export function OwnedSessionGate({
   const t = translatorFor(locale);
   const router = useRouter();
   const [outcome, setOutcome] = useState<ValidationSessionOutcome | null>(null);
-  // Closed synchronously inside the effect, before the first await: under
-  // StrictMode's double-effect in development the proof still runs once, so
-  // one mount spends one ownership check rather than two.
-  const proofStarted = useRef(false);
+  // Share the request, not its subscription. StrictMode cleans up and reattaches
+  // effects; the live subscription must still receive the original result.
+  // The keyed boundary starts a separate proof when the route batch/position changes.
+  const proof = useRef<Promise<ValidationSessionOutcome> | null>(null);
 
   useEffect(() => {
-    if (proofStarted.current) return;
-    proofStarted.current = true;
-
     let settled = true;
-
-    async function prove(): Promise<void> {
-      const stored = readStoredValidatorId();
-      if (stored === null) {
-        router.replace("/");
-        return;
-      }
-      const resolved = await openSession({ batchId, position, activeAttemptId: stored });
+    if (proof.current === null) {
+      proof.current = Promise.resolve()
+        .then(() => {
+          const stored = readStoredValidatorId();
+          return stored === null
+            ? { status: "redirectHome" as const }
+            : openSession({ batchId, position, activeAttemptId: stored });
+        })
+        .catch(() => ({ status: "failed" as const, reason: "persistence" as const }));
+    }
+    async function present(): Promise<void> {
+      const resolved = await proof.current!;
       if (!settled) return;
       if (resolved.status === "redirectHome" || resolved.status === "absent") {
         router.replace("/");
@@ -108,7 +118,7 @@ export function OwnedSessionGate({
       setOutcome(resolved);
     }
 
-    void prove();
+    void present();
 
     return () => {
       settled = false;

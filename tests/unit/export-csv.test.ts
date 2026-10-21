@@ -27,8 +27,12 @@ const FULL: ExportRecord = {
   self_reported_proficiency: "fluent",
   evaluation: "correct_natural",
   corrected_instruction: null,
+  english_translation: "Go north past the market.",
+  filipino_translation: "Dumiretso ka sa hilaga.",
   qualifies_toward_completion: "true",
   contributes_judgment: "true",
+  covers_english: "true",
+  covers_filipino: "true",
   submitted_at: "2026-09-30T12:00:00.000Z",
 };
 
@@ -141,6 +145,8 @@ describe("a full round trip", () => {
     // quote and a line break must come back out of the CSV identical to what went in.
     const nasty: ExportRecord = {
       ...FULL,
+      english_translation: 'Go north, then say "here" —\nsecond line',
+      filipino_translation: "Pumunta, ka sa 'hilaga'",
       corrected_instruction: 'Iti, Baguio — " Athletic Bowl',
     };
 
@@ -154,6 +160,8 @@ describe("a full round trip", () => {
     for (const [index, key] of EXPORT_RECORD_KEYS.entries()) {
       expect(values[index], `column ${key} must round-trip`).toBe(nasty[key] ?? "");
     }
+    expect(values[header.indexOf("english_translation")]).toBe(nasty.english_translation);
+    expect(values[header.indexOf("filipino_translation")]).toBe(nasty.filipino_translation);
   });
 
   it("keeps a record with every optional field absent at the full column count", () => {

@@ -68,7 +68,10 @@ const response = (
   ...extra,
 });
 
-const bilingual = {};
+const bilingual = {
+  englishTranslation: "Go north past the market.",
+  filipinoTranslation: "Dumiretso ka sa hilaga lagpas ng palengke.",
+};
 
 const ENTRIES = ["E1", "E2", "E3", "E4", "E5", "E6"].map(entry);
 

@@ -1,6 +1,47 @@
 # AGENTS.md
 
-## Current methodology update (2026-10-22)
+## Workflow selection and branch naming (owner update, 2026-10-22)
+
+OpenSpec is **optional and opt-in only**. Use it only when the user explicitly requests
+OpenSpec for the current task. Its presence in the repository, an available skill,
+the complexity of a change, or its use in an earlier task is not authorization.
+Without that explicit request, implement, test, review, and document the requested
+work directly. Do not invoke OpenSpec skills or CLI commands, create proposals or
+change artifacts, synchronize specifications, or archive an OpenSpec change.
+Do not require an OpenSpec approval or lifecycle before ordinary implementation.
+Every OpenSpec workflow instruction below is conditional on that explicit opt-in.
+
+Use the repository's type-prefixed branch convention, such as `feat/`, `fix/`,
+`docs/`, `test/`, `refactor/`, or `chore/`, with a short kebab-case scope.
+Do not use `codex/` as a branch prefix unless the user specifically requests it.
+
+## Current methodology correction (owner clarification, 2026-10-22)
+
+The owner clarified that removing translation meant **website localization only**.
+Restore optional research translations precisely: English, Filipino, both, or an
+explicit Skip translation button that saves the judgment and advances directly.
+These are response data about the validated Ilocano sentence (the correction when
+required), stored separately from the immutable synthetic dataset. A chosen blank
+translation is refused. `cannot_evaluate` carries neither translation.
+
+Collection completion is **pooled per entry**: stored responses must collectively
+provide a valid evaluable judgment with its required non-blank correction, an English
+translation, and a Filipino translation. These may come from different responses.
+No response count or attempt count substitutes for these three pillars. Preserve
+attempt exclusions, reservations, the configured five-entry batch size, explicit
+consent, and pending research adjudication. The website stays English-only, with
+no ENG/FIL switcher or locale persistence. Never conflate these two features again.
+
+The forward restoration migration is
+`supabase/migrations/20261022110000_restore_optional_research_translations.sql`.
+It preserves existing research rows and receipts, restores nullable research
+translation columns, and uses notice `2026-10-22-v2`. Historical attempts must
+explicitly agree to that notice; no consent or translation is fabricated.
+Apply the migration and matching build together; see `docs/CONSENT-MIGRATION.md`.
+This clarification supersedes the judgment-only instructions recorded next and
+any contradictory historical batch-size or translation requirements below.
+
+## Superseded judgment-only methodology update (2026-10-22; history)
 
 The owner-approved `consent-and-judgment-only-validation` change supersedes the older translation and completion instructions retained below for history. The active flow requires explicit informed consent before participation, stores the accepted notice version and server acceptance timestamp on the anonymous attempt, and collects only the existing judgment plus its conditional Ilocano correction. All research translation features and stored translation columns are removed; the public interface is English-only, with no ENG/FIL switcher or locale persistence. An entry is collection-complete as soon as one stored response is a valid evaluable judgment with its required non-blank correction. `cannot_evaluate` never completes an entry. Collection completion still does not adjudicate disagreements or make the mechanical export final thesis truth. Legacy attempts must explicitly agree before allocation or further submission; no consent is backfilled. The existing five-entry configured batch size remains unchanged by this change. Apply the forward migration and matching build together; see `docs/CONSENT-MIGRATION.md`.
 
@@ -50,7 +91,7 @@ The primary research data flow is:
 - Testing: Frameworks not yet selected/verified; the roadmap requires appropriate unit, integration, and end-to-end/browser verification before production crowdsourcing
 - Infra / deploy: Vercel for the Next.js application; Supabase for managed PostgreSQL and associated backend services
 - External services: Supabase; GitHub for repository/PR workflow; no other production dependency is assumed unless added by an approved change
-- Specification workflow: OpenSpec
+- Specification workflow: OpenSpec is optional, used only when explicitly requested for the current task; direct implementation is the default
 - Optional later infrastructure: Rate limiting, error monitoring/observability, and privacy-conscious analytics only when justified by production needs
 
 ---
@@ -1296,8 +1337,7 @@ Before modifying an existing capability:
 
 - Inspect its implementation.
 - Search ``src/app/`, `src/components/`, `src/lib/`, `src/schemas/`, `supabase/`, `data/`, `openspec/`, `docs/ROADMAP.md`, and related tests` as applicable.
-- Read the relevant OpenSpec spec/change.
-- Check `openspec/changes/` for active work.
+- Only if OpenSpec was explicitly requested for this task, read the relevant spec/change and check `openspec/changes/` for active work.
 - Identify the current request → state mutation → response/output behavior.
 - Capture or locate behavioral fixtures before replacing existing behavior when parity matters.
 - Do not assume undocumented means unused.
@@ -1310,9 +1350,10 @@ Before modifying an existing capability:
 
 ---
 
-## Spec-driven development — OpenSpec
+## Optional spec-driven development — OpenSpec (explicit request only)
 
-This project uses OpenSpec for nontrivial behavioral and architectural changes.
+OpenSpec is available for behavioral and architectural changes when the user explicitly
+requests it for the current task. Do not select it automatically for nontrivial work.
 
 Expected structure:
 
@@ -1333,7 +1374,7 @@ Rules:
 - Sync approved behavior back into main specs and archive completed changes using the installed OpenSpec workflow.
 - Do not manually edit generated `.agents/skills/`; use `openspec update` when regeneration is required.
 
-Typical workflow:
+When explicitly requested, the OpenSpec workflow is:
 
     Explore → Propose → Apply → Verify → Sync → Archive
 
@@ -1351,7 +1392,7 @@ For each migrated/reconstructed/replaced feature:
     1. Inspect the existing/reference implementation and related resources.
     2. Identify interfaces/endpoints/state/dependencies involved.
     3. Capture or locate reference fixtures/evidence when applicable.
-    4. Read/create the OpenSpec change.
+    4. If explicitly requested, read/create the OpenSpec change; otherwise proceed directly.
     5. Implement the smallest complete behavior.
     6. Add/update tests.
     7. Replay/compare against reference behavior when parity matters.
@@ -1398,7 +1439,9 @@ For nontrivial OpenSpec changes, the root Codex agent acts as the orchestrator.
 
 ### OpenSpec bootstrap and resume
 
-The root orchestrator must support both bootstrap and resume workflows.
+Only when the user explicitly requests OpenSpec for the current task, the root
+orchestrator supports the following bootstrap and resume workflows. These steps
+must never start an OpenSpec workflow automatically.
 
 Before creating a new OpenSpec change:
 

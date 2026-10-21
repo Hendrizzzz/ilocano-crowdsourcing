@@ -32,6 +32,8 @@ interface ValidationRow {
   batch_id: unknown;
   evaluation: unknown;
   corrected_instruction: unknown;
+  english_translation: unknown;
+  filipino_translation: unknown;
   created_at: unknown;
   updated_at: unknown;
 }
@@ -43,6 +45,8 @@ const VALIDATION_COLUMNS = [
   "batch_id",
   "evaluation",
   "corrected_instruction",
+  "english_translation",
+  "filipino_translation",
   "created_at",
   "updated_at",
 ] as const satisfies readonly (keyof ValidationRow)[];
@@ -72,6 +76,8 @@ function toDomain(
   if (row.corrected_instruction !== null && row.corrected_instruction !== undefined) {
     candidate.correctedInstruction = row.corrected_instruction;
   }
+  if (row.english_translation != null) candidate.englishTranslation = row.english_translation;
+  if (row.filipino_translation != null) candidate.filipinoTranslation = row.filipino_translation;
   return parseDomainValue(validationResponseSchema, candidate, operation, context);
 }
 
@@ -83,6 +89,8 @@ function toRow(response: ValidationResponse): Record<string, unknown> {
     batch_id: response.batchId,
     evaluation: response.evaluation,
     corrected_instruction: response.correctedInstruction ?? null,
+    english_translation: response.englishTranslation ?? null,
+    filipino_translation: response.filipinoTranslation ?? null,
     created_at: response.createdAt,
     updated_at: response.updatedAt,
   };
@@ -132,7 +140,7 @@ export class SupabaseValidationsRepository implements ValidationsRepository {
     return toDomain(row, "validations.insert", OPS.insert);
   }
 
-  private static readonly SUBMIT_FUNCTION = "submit_validation_response_v2";
+  private static readonly SUBMIT_FUNCTION = "submit_validation_response_v3";
 
   async submitResponse(input: SubmitResponseInput): Promise<SubmitResponseOutcome> {
     const context = "validations.submitResponse";
@@ -143,6 +151,8 @@ export class SupabaseValidationsRepository implements ValidationsRepository {
         p_dataset_entry_id: input.datasetEntryId,
         p_evaluation: input.evaluation,
         p_corrected_instruction: input.correctedInstruction,
+        p_english_translation: input.englishTranslation ?? null,
+        p_filipino_translation: input.filipinoTranslation ?? null,
         p_created_at: input.createdAt,
       }),
     );

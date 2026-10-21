@@ -1,4 +1,42 @@
-# Consent and judgment-only collection rollout
+# Consent and research-translation rollouts
+
+## Current restoration (owner clarification, 2026-10-22)
+
+The owner clarified that only WEBSITE localization should be removed. Optional
+RESEARCH translations and pooled completion are restored with the forward migration
+`supabase/migrations/20261022110000_restore_optional_research_translations.sql`.
+The judgment-only rollout recorded below is historical and is superseded.
+
+The reference for restoration is the last working research-translation implementation
+at `78a77ac`. Restore response fields, normalized blank refusal, cannot-evaluate
+exclusion, pooled judgment/English/Filipino coverage, researcher review, raw exports,
+and mechanical per-field candidate selection. Keep later safeguards: strict intake,
+anonymous-attempt terminology, explicit consent, and pending-adjudication markers.
+Website locale controls, locale persistence, and Filipino interface copy stay retired.
+
+The migration adds nullable `english_translation` and `filipino_translation` with
+blank and cannot-evaluate checks; installs `allocate_validation_batch_v3`,
+`submit_validation_response_v3`, and `record_attempt_consent_v2`; and retires their
+judgment-only predecessors. New notice `2026-10-22-v2` explicitly discloses optional
+translations. Existing receipts remain unchanged until renewed explicit agreement;
+translations start null. No source instruction, research response, or consent is
+invented, deleted, or backfilled.
+
+Before applying, save private research and function snapshots outside Git, record
+existing write grants, then briefly quiesce writes under table locks. Apply the exact
+forward file in one transaction and reload PostgREST's schema. Compare every prior
+research value and receipt, check the restored nullable columns and privileged RPCs,
+and verify stale-consent refusal. Merge/deploy the matching green application build,
+confirm the current notice on production, then restore the recorded write grants.
+Do not resume the old judgment-only build against the restored RPC signatures.
+
+Local verification includes preservation against the actual pre-restoration schema,
+Unicode whitespace refusal, consent renewal/idempotency, service/public role checks,
+per-language submit round trips, exhaustive pooled allocation parity, translation
+form choices and direct skip, and the StrictMode batch-loading regression.
+These local PostgreSQL/DOM checks do not by themselves prove the hosted rollout.
+
+## Historical judgment-only rollout
 
 Change: `consent-and-judgment-only-validation`. Forward migration:
 `supabase/migrations/20261021120000_consent_and_judgment_only.sql`.

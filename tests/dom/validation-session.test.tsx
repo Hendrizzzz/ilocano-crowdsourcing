@@ -168,6 +168,8 @@ function answerFully(): (index: number) => Promise<void> {
 
 async function submitCurrent(): Promise<void> {
   await view.submitFormAndSettle(view.one("form"));
+  const skip = view.all("button").find((button) => button.textContent === "Skip translation");
+  if (skip) await view.pressAndSettle(skip);
 }
 
 /**
@@ -679,10 +681,11 @@ describe("S-12 — double submit sends once", () => {
     await view.settle();
 
     await answerFully()(0);
-    const target = view.one("form");
+    await view.submitFormAndSettle(view.one("form"));
+    const skip = view.all("button").find((button) => button.textContent === "Skip translation")!;
     await act(async () => {
-      target.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
-      target.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+      skip.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+      skip.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
     });
 
     expect(h.saves).toHaveLength(1);
