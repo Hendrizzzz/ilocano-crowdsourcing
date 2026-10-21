@@ -21,6 +21,8 @@ disagreements, and exports the research data. Nothing in the public flow identif
 | Research readiness | **NOT READY for Phase 11 distribution** — two operator-side gaps, see [Known gaps](#known-gaps)          |
 
 The consent/schema deployment procedure is [docs/CONSENT-MIGRATION.md](docs/CONSENT-MIGRATION.md).
+The precise restoration reference and verification evidence are in
+[docs/TRANSLATION-RESTORATION.md](docs/TRANSLATION-RESTORATION.md).
 
 The authoritative progress ledger is `docs/ROADMAP.md`. This file is orientation; that file is the
 record.

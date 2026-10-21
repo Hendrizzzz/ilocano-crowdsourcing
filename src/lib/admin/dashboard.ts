@@ -76,9 +76,9 @@ export interface DashboardRepositories {
  * the corrected methodology makes true.
  */
 export interface CompletionBuckets {
-  /** Entries with no stored response establishing the complete package. */
+  /** Entries whose stored responses do not collectively cover all three pillars. */
   readonly incomplete: number;
-  /** Entries with at least one stored response establishing the complete package. */
+  /** Entries whose stored responses collectively cover all three pillars. */
   readonly complete: number;
 }
 
@@ -131,13 +131,13 @@ export interface DashboardOverview {
   /** Entry ids flagged for review, in dataset order. */
   readonly reviewEntryIds: readonly string[];
   /**
-   * Entry ids holding more than one qualifying package, in dataset order. Overlap from distinct
+   * Entry ids holding more than one contributing response, in dataset order. Overlap from distinct
    * attempts — the uniqueness constraint makes same-attempt duplication impossible, so every
-   * extra package is a different attempt's work. A diagnostic, never an error and never a
+   * extra contribution is a different attempt's work. A diagnostic, never an error and never a
    * demotion: an overlapping entry is still complete.
    */
   readonly overlappingJudgmentEntries: readonly string[];
-  /** Responses recorded after their entry already held a qualifying package. */
+  /** Responses recorded after their entry's stored responses covered all three pillars. */
   readonly lateArrivalCount: number;
   /** Entry ids behind the late arrivals, in dataset order, without duplicates. */
   readonly lateArrivalEntryIds: readonly string[];
