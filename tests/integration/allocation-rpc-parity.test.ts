@@ -511,7 +511,8 @@ describe("the migration's own preconditions", () => {
   it("names the missing relations when applied to a database that cannot serve it", async () => {
     const bare = await createTestDatabase();
     try {
-      await expect(applyMigrationByName(bare, MIGRATION)).rejects.toThrow(/validators/);
+      // The historical-correction preflight reads validations before any schema mutation.
+      await expect(applyMigrationByName(bare, MIGRATION)).rejects.toThrow(/public\.validations/);
     } finally {
       await closeTestDatabase(bare);
     }
