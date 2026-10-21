@@ -123,7 +123,7 @@ export class SupabaseValidatorsRepository implements ValidatorsRepository {
     at: IsoDateTimeString,
   ): Promise<"accepted" | "absent" | "not_screened"> {
     const result = await awaitQuery(OPS.acceptConsent, "validators.acceptConsent", () =>
-      this.client.rpc("record_attempt_consent_v1", {
+      this.client.rpc("record_attempt_consent_v2", {
         p_validator_id: id,
         p_consent_version: version,
         p_accepted_at: at,

@@ -5,7 +5,8 @@ dataset.
 
 Anonymous validators explicitly agree to research data use, screen themselves for Ilocano proficiency,
 receive a coverage-aware batch of dataset entries, judge each entry, and supply a correction when
-the judgment calls for one. A protected researcher area reports coverage, inspects
+the judgment calls for one. They can then translate into English, Filipino, both, or skip.
+A protected researcher area reports coverage, inspects
 disagreements, and exports the research data. Nothing in the public flow identifies a participant.
 
 | Field              | Value                                                                                                    |
@@ -16,7 +17,7 @@ disagreements, and exports the research data. Nothing in the public flow identif
 | Toolchain          | Node.js `>=24 <27`, pnpm `12.6.0`                                                                        |
 | Roadmap phase      | Phases 1-7 closed and archived; Phase 8's first slice (research export) complete; Phase 9 underway       |
 | Specs in force     | 29 capabilities, 156 requirements, 535 scenarios (`openspec/specs/`)                                     |
-| Test suite         | 113 unit files (1814 tests), 12 DOM files (155 tests), 19 integration files (313 tests)                  |
+| Test suite         | 113 unit files (1940 tests), 12 DOM files (165 tests), 20 integration files (321 tests)                  |
 | Research readiness | **NOT READY for Phase 11 distribution** — two operator-side gaps, see [Known gaps](#known-gaps)          |
 
 The consent/schema deployment procedure is [docs/CONSENT-MIGRATION.md](docs/CONSENT-MIGRATION.md).
@@ -115,21 +116,27 @@ landing  →  screening and explicit consent  →  anonymous validator setup
 
 ### The rules that are enforced in code
 
-These are not aspirations. Each is a requirement in `openspec/specs/`, backed by a test.
+These behaviors are backed by tests. The current owner clarification in `AGENTS.md`
+supersedes contradictory historical OpenSpec documents.
 
 - **The synthetic dataset is immutable.** Validators judge it; nothing ever writes back onto a
   dataset entry. Corrections are response data.
 - **`Cannot confidently evaluate` never completes an entry.** It requires no correction.
-- **Collection completion requires a valid judgment.** One evaluable stored response with its required
-  non-blank correction completes collection. Disagreements still require researcher review.
+- **Collection completion is pooled.** Stored responses collectively provide a valid judgment
+  with any required non-blank correction, an English translation, and a Filipino translation.
+  These may come from different responses. Disagreements still require researcher review.
+- **Research translations are optional per response.** Choose English, Filipino, or both, or
+  use Skip translation to save the judgment and advance. Chosen blank translations are refused.
+  Cannot-evaluate responses carry neither language. Translations refer to the corrected sentence
+  when a correction is required; they never modify the synthetic source.
 - **An attempt is the unit of participation, not a person.** The attempt identifier is minted
   server-side, held in session-scoped browser storage, and is never presented, counted, or exported
   as evidence of a distinct human being.
 - **No identifying information is collected.** No name, email, student ID, phone number, or
   address. No fingerprinting, no trackers, no person counts.
 - **Consent is explicit and attempt-scoped.** The server records the notice version and acceptance
-  timestamp. Old attempts are never silently consented. The interface is English-only and collects no
-  research translations.
+  timestamp. Old attempts are never silently consented. The interface is English-only, independently
+  of the optional research translation fields.
 - **The researcher area is server-authoritative.** Authorization is enforced in a layout on the
   server; refusals are real 403 responses, not rendered pages.
 
@@ -192,9 +199,11 @@ replaying a stored decision.
 
 ## How changes are made
 
-This project uses [OpenSpec](https://github.com/Fission-AI/OpenSpec). Every non-trivial behavioral
-or architectural change runs a full lifecycle, one stage per pull request, merged with merge
-commits:
+OpenSpec is optional and used **only when the owner explicitly requests it for the
+current task**. Ordinary work proceeds directly through implementation, tests, review,
+and documentation. Do not automatically invoke OpenSpec skills or commands, create
+proposals, synchronize specifications, or archive changes. Earlier use does not opt
+later tasks in. The historical lifecycle, when explicitly requested, is:
 
 ```
 Propose  →  Apply  →  Sync  →  Archive
@@ -229,12 +238,14 @@ re-derived by a read-only check on 2026-10-22:
    (commented out) in `.env.example`, so even applied counters could not deliver an alert. Until
    it is set, the researcher dashboard's operational panel is the alert surface.
 
-Already live and verified, so it does not need re-opening: the informed-consent,
-judgment-only methodology is applied on the hosted project. A read-only re-read on 2026-10-22
+Historical rollout evidence: the informed-consent,
+judgment-only methodology was applied on the hosted project. A read-only re-read on 2026-10-22
 found 19 relation paths, the consent receipt columns on `validators`, `validations` carrying 8
 columns and no translation columns, 38 attempts and 100 responses preserved, and the v1
 allocation and submission functions retired in favour of the v2 pair. The procedure is
-[`docs/CONSENT-MIGRATION.md`](docs/CONSENT-MIGRATION.md).
+[`docs/CONSENT-MIGRATION.md`](docs/CONSENT-MIGRATION.md). The subsequent owner clarification
+restores optional research translations and pooled completion while retaining the English-only
+website and explicit consent; that document records the coordinated restoration rollout.
 
 Two limits worth stating plainly:
 

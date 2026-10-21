@@ -8,7 +8,11 @@ import {
 } from "@/lib/domain/anonymous-validator-id";
 import { normalizeResearchText } from "@/lib/domain/text";
 import * as domainModule from "@/lib/domain/validation-response";
-import { isCorrectionRequired, type ValidationEvaluation } from "@/lib/domain/validation-response";
+import {
+  isCorrectionRequired,
+  isTranslationEligible,
+  type ValidationEvaluation,
+} from "@/lib/domain/validation-response";
 import { anonymousValidatorIdSchema } from "@/schemas/validator";
 
 const ALL_EVALUATIONS: readonly ValidationEvaluation[] = [
@@ -74,13 +78,55 @@ describe("isCorrectionRequired", () => {
   it("returns a definitive boolean for every approved evaluation, with no default fallthrough", () => {
     for (const evaluation of ALL_EVALUATIONS) {
       expect(typeof isCorrectionRequired(evaluation)).toBe("boolean");
+      expect(typeof isTranslationEligible(evaluation)).toBe("boolean");
     }
   });
 });
 
-describe("retired language helpers", () => {
-  it("exports no translation predicate", () => {
-    expect(Object.keys(domainModule).filter((name) => /translat/i.test(name))).toEqual([]);
+describe("isTranslationEligible", () => {
+  it("is false only for cannot_evaluate", () => {
+    expect(isTranslationEligible("correct_natural")).toBe(true);
+    expect(isTranslationEligible("correct_unnatural")).toBe(true);
+    expect(isTranslationEligible("incorrect")).toBe(true);
+    // There is no reliable content to translate when the validator could not judge the entry, and
+    // offering it would store an unverified rendering of an unverified judgement.
+    expect(isTranslationEligible("cannot_evaluate")).toBe(false);
+  });
+
+  it("is a total function of the four approved evaluations, with no fifth state", () => {
+    // Written from the spec's list rather than from the implementation, so a value added to
+    // `EVALUATION_CHOICES` without a decision here fails instead of falling through.
+    const expected: Record<string, boolean> = {
+      correct_natural: true,
+      correct_unnatural: true,
+      incorrect: true,
+      cannot_evaluate: false,
+    };
+
+    expect(Object.keys(expected).sort()).toEqual([...ALL_EVALUATIONS].sort());
+    for (const evaluation of ALL_EVALUATIONS) {
+      expect(isTranslationEligible(evaluation)).toBe(expected[evaluation]);
+    }
+  });
+
+  it("exports exactly the eligibility predicate and the two per-language cover predicates", () => {
+    // A NEGATIVE assertion, probe-confirmed: re-adding a `requiresBilingualTranslations` export
+    // turns this red, and removing any of the three turns it red the other way. The three form one
+    // closed vocabulary — may-carry, covers-English, covers-Filipino — with no "must collect both"
+    // variant, because under this methodology no such predicate has a state in which it returns
+    // true.
+    const asRecord = domainModule as unknown as Record<string, unknown>;
+    const translationPredicates = Object.keys(domainModule)
+      .filter((name) => /translat/i.test(name))
+      .sort();
+
+    expect(translationPredicates).toEqual([
+      "coversEnglishTranslation",
+      "coversFilipinoTranslation",
+      "isTranslationEligible",
+    ]);
+    expect(asRecord.isTranslatableContent).toBeUndefined();
+    expect(asRecord.requiresBilingualTranslations).toBeUndefined();
   });
 });
 

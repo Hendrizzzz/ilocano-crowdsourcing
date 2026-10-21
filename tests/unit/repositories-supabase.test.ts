@@ -274,6 +274,8 @@ const VALIDATION_ROW = {
   batch_id: "batch_01",
   evaluation: "correct_natural",
   corrected_instruction: null,
+  english_translation: null,
+  filipino_translation: null,
   created_at: TIMESTAMPTZ,
   updated_at: TIMESTAMPTZ,
 };
@@ -314,7 +316,9 @@ const VALIDATION_COLUMN_SET = [
   "corrected_instruction",
   "created_at",
   "dataset_entry_id",
+  "english_translation",
   "evaluation",
+  "filipino_translation",
   "id",
   "updated_at",
   "validator_id",
@@ -905,6 +909,8 @@ describe("SupabaseValidationsRepository", () => {
       batch_id: "batch_01",
       evaluation: "cannot_evaluate",
       corrected_instruction: null,
+      english_translation: null,
+      filipino_translation: null,
       created_at: ISO_UTC,
       updated_at: ISO_UTC,
     });
@@ -976,7 +982,7 @@ describe("SupabaseValidationsRepository", () => {
     });
   });
 
-  it("selects exactly the eight judgment-only response columns", async () => {
+  it("selects exactly the ten research response columns", async () => {
     const fake = createFakeClient();
     fake.enqueue({ data: VALIDATION_ROW, error: null, count: null });
 
@@ -987,7 +993,9 @@ describe("SupabaseValidationsRepository", () => {
       "corrected_instruction",
       "created_at",
       "dataset_entry_id",
+      "english_translation",
       "evaluation",
+      "filipino_translation",
       "id",
       "updated_at",
       "validator_id",
@@ -1140,7 +1148,7 @@ describe("the coverage read a pool is measured with", () => {
     ).rejects.toMatchObject({ name: "RepositoryError", operation: "validations.listForEntries" });
   });
 
-  it("selects the complete eight-column judgment response projection", async () => {
+  it("selects the complete ten-column research response projection", async () => {
     const fake = createFakeClient();
     fake.enqueue(rows([VALIDATION_ROW], 1));
 

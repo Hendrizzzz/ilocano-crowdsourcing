@@ -26,7 +26,7 @@ class FakeConfigurationFailure extends Error {}
 const VALID_ENROLL = {
   ilocanoProficiency: "fluent",
   consentAccepted: true,
-  consentVersion: "2026-10-21-v1",
+  consentVersion: "2026-10-22-v2",
 };
 const STORED_PROFILE = {
   id: "VAL_a81d92c1",

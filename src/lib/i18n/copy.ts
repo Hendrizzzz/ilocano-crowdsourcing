@@ -34,7 +34,7 @@ export const ENGLISH_COPY = {
   "landing.panel.keep.label": "What we keep",
   "landing.panel.keep.title": "Your judgment, not your identity",
   "landing.panel.keep.body":
-    "We store the entry, your evaluation, and corrections you write. We never " +
+    "We store your evaluation, corrections, and any optional translations. We never " +
     "ask for your name, your email, your student number, or your phone.",
 
   "resume.checking": "Checking…",

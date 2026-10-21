@@ -131,7 +131,7 @@ function createRecordingDependencies(over: RecordingOptions = {}): Recording {
         createdAt: NOW_ISO,
         lastActiveAt: NOW_ISO,
         totalValidations: 0,
-        consentVersion: "2026-10-21-v1",
+        consentVersion: "2026-10-22-v2",
         consentAcceptedAt: NOW_ISO,
       }),
     },
@@ -308,8 +308,8 @@ describe("recording a completed response", () => {
     );
   });
 
-  it("refuses former translation keys before any repository call", async () => {
-    for (const key of ["englishTranslation", "filipinoTranslation", "translationChoice"]) {
+  it("refuses unknown language-discriminator keys before any repository call", async () => {
+    for (const key of ["translationLanguage", "translationText", "translationChoice"]) {
       const deps = createRecordingDependencies({ batch: A_BATCH });
       const result = await runSubmitValidation(
         intentFor(evaluableResponse({ [key]: "retired" })),
@@ -536,7 +536,11 @@ describe("what the write REFUSES, and what it never touches", () => {
     // Seven, as before, but a different seven: the two translation-presence rules are gone —
     // absence is a skip now — and two blank-refusal cases take their place.
     const attempts: ReadonlyArray<readonly [string, unknown, string]> = [
-      ["blank English translation", evaluableResponse({ englishTranslation: "  " }), "response"],
+      [
+        "blank English translation",
+        evaluableResponse({ englishTranslation: "  " }),
+        "englishTranslation",
+      ],
       [
         "blank correction on incorrect",
         evaluableResponse({ evaluation: "incorrect", correctedInstruction: "  " }),
@@ -555,7 +559,7 @@ describe("what the write REFUSES, and what it never touches", () => {
       [
         "a translation on cannot_evaluate",
         { evaluation: "cannot_evaluate", englishTranslation: "Go." },
-        "response",
+        "englishTranslation",
       ],
       ["an unknown evaluation", evaluableResponse({ evaluation: "looks_wrong" }), "evaluation"],
       [

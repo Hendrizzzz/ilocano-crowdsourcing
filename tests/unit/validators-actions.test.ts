@@ -79,7 +79,7 @@ describe("runEnroll", () => {
     const harness = createHarness();
 
     const result = await runEnroll(
-      { consentAccepted: true, consentVersion: "2026-10-21-v1", ilocanoProficiency: "fluent" },
+      { consentAccepted: true, consentVersion: "2026-10-22-v2", ilocanoProficiency: "fluent" },
       harness.deps,
     );
 
@@ -107,7 +107,7 @@ describe("runEnroll", () => {
     const result = await runEnroll(
       {
         consentAccepted: true,
-        consentVersion: "2026-10-21-v1",
+        consentVersion: "2026-10-22-v2",
         ilocanoProficiency: "fluent",
         totalValidations: 9999,
       },
@@ -140,7 +140,7 @@ describe("runEnroll", () => {
     const result = await runEnroll(
       {
         consentAccepted: true,
-        consentVersion: "2026-10-21-v1",
+        consentVersion: "2026-10-22-v2",
         ilocanoProficiency: "fluent",
         [field]: "somebody@example.com",
       },
@@ -158,7 +158,7 @@ describe("runEnroll", () => {
     const harness = createHarness();
 
     await runEnroll(
-      { consentAccepted: true, consentVersion: "2026-10-21-v1", ilocanoProficiency: "fluent" },
+      { consentAccepted: true, consentVersion: "2026-10-22-v2", ilocanoProficiency: "fluent" },
       harness.deps,
     );
 
@@ -213,7 +213,7 @@ describe("runEnroll", () => {
     harness.createError = new FakeConfigurationFailure("no database");
 
     const result = await runEnroll(
-      { consentAccepted: true, consentVersion: "2026-10-21-v1", ilocanoProficiency: "fluent" },
+      { consentAccepted: true, consentVersion: "2026-10-22-v2", ilocanoProficiency: "fluent" },
       harness.deps,
     );
 
@@ -225,7 +225,7 @@ describe("runEnroll", () => {
     harness.createError = new RepositoryError("validators.insert", "insert rejected");
 
     const result = await runEnroll(
-      { consentAccepted: true, consentVersion: "2026-10-21-v1", ilocanoProficiency: "fluent" },
+      { consentAccepted: true, consentVersion: "2026-10-22-v2", ilocanoProficiency: "fluent" },
       harness.deps,
     );
 
@@ -237,7 +237,7 @@ describe("runEnroll", () => {
     harness.createError = new RepositoryError("validators.insert", "insert rejected");
 
     const result = await runEnroll(
-      { consentAccepted: true, consentVersion: "2026-10-21-v1", ilocanoProficiency: "fluent" },
+      { consentAccepted: true, consentVersion: "2026-10-22-v2", ilocanoProficiency: "fluent" },
       harness.deps,
     );
 
@@ -252,7 +252,7 @@ describe("runEnroll", () => {
     });
 
     const result = await runEnroll(
-      { consentAccepted: true, consentVersion: "2026-10-21-v1", ilocanoProficiency: "fluent" },
+      { consentAccepted: true, consentVersion: "2026-10-22-v2", ilocanoProficiency: "fluent" },
       harness.deps,
     );
 

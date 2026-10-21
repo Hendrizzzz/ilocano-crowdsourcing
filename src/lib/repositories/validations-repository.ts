@@ -33,6 +33,8 @@ export interface SubmitResponseInput {
   readonly datasetEntryId: DatasetEntryId;
   readonly evaluation: string;
   readonly correctedInstruction: string | null;
+  readonly englishTranslation?: string | null;
+  readonly filipinoTranslation?: string | null;
   readonly createdAt: string;
 }
 

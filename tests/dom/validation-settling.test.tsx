@@ -152,6 +152,8 @@ async function answerFully(): Promise<void> {
 
 async function submitCurrent(): Promise<void> {
   await view.submitFormAndSettle(view.one("form"));
+  const skip = view.all("button").find((button) => button.textContent === "Skip translation");
+  if (skip) await view.pressAndSettle(skip);
 }
 
 function instructionVisible(id: string): boolean {
@@ -268,7 +270,7 @@ describe("T-3/T-4/T-5 — the interval answers only to its own clock", () => {
     // Revealed entry is immediately interactive: the submit control is enabled.
     const submit = view.one('button[type="submit"]') as HTMLButtonElement;
     expect(submit.disabled).toBe(false);
-    expect(submit.textContent).toBe("Save and continue");
+    expect(submit.textContent).toBe("Continue");
   });
 
   it("an early save confirmation does not shorten the interval", async () => {
@@ -409,10 +411,11 @@ describe("T-9 — protection survives the transition render", () => {
     await answerFully();
     // Two submits in ONE task against the live form: the second meets the
     // closed latch, not a detached node, so one enqueue is the latch working.
-    const target = view.one("form");
+    await view.submitFormAndSettle(view.one("form"));
+    const skip = view.all("button").find((button) => button.textContent === "Skip translation")!;
     await act(async () => {
-      target.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
-      target.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+      skip.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+      skip.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
     });
 
     expect(h.saves).toHaveLength(1);

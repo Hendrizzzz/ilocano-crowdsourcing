@@ -28,9 +28,7 @@ export default async function StartPage() {
             <p className="text-lead text-ink-muted mt-3 max-w-2xl">{t("start.lead")}</p>
           </div>
 
-          <Card tone="inset">
-            <DataUseNotice />
-          </Card>
+          <DataUseNotice layout="rows" />
 
           <Card tone="raised" className="flex flex-col gap-2 p-6">
             <ScreeningForm locale={locale} />

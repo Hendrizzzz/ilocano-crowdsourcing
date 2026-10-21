@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { applyMigrations, applyMigrationsUntil, applyMigrationByName } from "./support/migrations";
+import { applyMigrationsUntil, applyMigrationByName } from "./support/migrations";
 import {
   applySql,
   asRole,
@@ -9,14 +9,13 @@ import {
   truncateAll,
   type TestDatabase,
 } from "./support/pglite";
-import { CONSENT_NOTICE_VERSION } from "@/lib/validators/consent";
 import { validationResponseInputSchema } from "@/schemas/validation";
 const MIGRATION = "20261021120000_consent_and_judgment_only.sql";
-const VERSION = CONSENT_NOTICE_VERSION;
+const VERSION = "2026-10-21-v1";
 let db: TestDatabase;
 beforeAll(async () => {
   db = await createTestDatabase();
-  await applyMigrations(db);
+  await applyMigrationsUntil(db, "20261022110000_restore_optional_research_translations.sql");
 }, 120000);
 afterAll(async () => {
   await closeTestDatabase(db);

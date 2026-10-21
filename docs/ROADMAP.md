@@ -2,6 +2,21 @@
 
 # Sadino Crowdsourcing Validation Platform
 
+## Owner correction and workflow policy (2026-10-22)
+
+This update supersedes contradictory methodology in the historical ledger below.
+The owner intended to remove WEBSITE localization only. Optional RESEARCH
+translations are restored (English, Filipino, both, or direct Skip translation),
+along with pooled judgment/English/Filipino completion across stored responses.
+The English-only website, consent, five-entry configured batches, immutable source,
+attempt exclusions, and pending adjudication remain. See the current correction
+in `AGENTS.md` and the restoration section of `docs/CONSENT-MIGRATION.md`.
+
+OpenSpec is optional and must not be used without an explicit request for the
+current task. This correction proceeds through direct implementation, verification,
+and an ordinary `fix/restore-validation-translations` branch. It does not increment
+the historical archive count or silently rewrite archived specifications.
+
 ## Project Status
 
 > This block is a **progress ledger owned by the root orchestrator**, not a behavioral

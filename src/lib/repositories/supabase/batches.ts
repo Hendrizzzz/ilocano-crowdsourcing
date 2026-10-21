@@ -116,7 +116,7 @@ export class SupabaseBatchesRepository implements BatchesRepository {
    * between. The version suffix is load-bearing — a future allocator is a new function, never
    * a redefinition — so the name is asserted whole, not composed from parts.
    */
-  private static readonly ALLOCATE_FUNCTION = "allocate_validation_batch_v2";
+  private static readonly ALLOCATE_FUNCTION = "allocate_validation_batch_v3";
 
   /**
    * Allocates a batch through the versioned function: one RPC call, granted placements back.

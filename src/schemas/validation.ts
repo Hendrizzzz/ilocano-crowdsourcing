@@ -38,6 +38,17 @@ export const evaluationSchema = z.enum(
 
 export type Evaluation = z.infer<typeof evaluationSchema>;
 
+export const TRANSLATION_FIELD_LABELS = {
+  english: {
+    label: "English translation",
+    description: "Translate the validated Ilocano sentence into English.",
+  },
+  filipino: {
+    label: "Filipino translation",
+    description: "Translate the validated Ilocano sentence into Filipino.",
+  },
+} as const;
+
 const nonBlankResearchTextFieldSchema = z
   .string()
   .refine((value) => value.trim().length > 0, "This field must not be blank.")
@@ -46,6 +57,8 @@ const nonBlankResearchTextFieldSchema = z
 const validationResponseInputFields = {
   evaluation: evaluationSchema,
   correctedInstruction: nonBlankResearchTextFieldSchema.nullable().optional(),
+  englishTranslation: nonBlankResearchTextFieldSchema.nullable().optional(),
+  filipinoTranslation: nonBlankResearchTextFieldSchema.nullable().optional(),
 };
 
 type ValidationResponseInputValues = z.infer<z.ZodObject<typeof validationResponseInputFields>>;
@@ -66,6 +79,16 @@ function applyValidationIntegrityRules(
   // it first — so presence here is presence of usable content. A stored row and a fresh payload
   // therefore face the same rule, and an explicit `null` from a client is a skip, not a defect.
   const hasCorrectionField = correctedInstruction != null;
+  if (evaluation === "cannot_evaluate") {
+    for (const field of ["englishTranslation", "filipinoTranslation"] as const) {
+      if (value[field] != null)
+        ctx.addIssue({
+          code: "custom",
+          path: [field],
+          message: "Cannot-evaluate responses cannot carry translations.",
+        });
+    }
+  }
 
   if (isCorrectionRequired(evaluation)) {
     if (!hasCorrectionField) {

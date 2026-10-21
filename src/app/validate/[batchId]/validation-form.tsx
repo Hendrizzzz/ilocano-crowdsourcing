@@ -1,7 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
-
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, controlClasses } from "@/components/ui/field";
 import { AnswerGroup } from "@/components/validation/answer-option";
@@ -11,11 +10,14 @@ import {
   EMPTY_ENTRY_FORM_INPUT,
   checkEntryForm,
   entryFormFields,
-  submitControlState,
   type EntryFormInput,
 } from "@/lib/validation/entry-form-flow";
-import type { ValidationResponseInput } from "@/schemas/validation";
-import { EVALUATION_CHOICES, evaluationSchema } from "@/schemas/validation";
+import {
+  EVALUATION_CHOICES,
+  evaluationSchema,
+  validationResponseInputSchema,
+  type ValidationResponseInput,
+} from "@/schemas/validation";
 
 export interface ValidationFormProps {
   readonly locale: InterfaceLocale;
@@ -23,137 +25,255 @@ export interface ValidationFormProps {
   readonly onValidSubmit: (payload: ValidationResponseInput) => void;
 }
 
+type TranslationChoice = "english" | "filipino" | "both";
+const EMPTY_TRANSLATIONS = { englishTranslation: "", filipinoTranslation: "" };
+
+/** One response is enqueued only after translation is explicitly supplied or skipped. */
 export function ValidationForm({ locale, datasetEntryId, onValidSubmit }: ValidationFormProps) {
   const t = translatorFor(locale);
   const [input, setInput] = useState<EntryFormInput>(EMPTY_ENTRY_FORM_INPUT);
+  const [stage, setStage] = useState<"judgment" | "translation">("judgment");
+  const [choice, setChoice] = useState<TranslationChoice | null>(null);
+  const [translations, setTranslations] = useState(EMPTY_TRANSLATIONS);
   const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, string>>>({});
   const [isPending, startTransition] = useTransition();
   const submittedEntryId = useRef<string | null>(null);
-
+  const heading = useRef<HTMLHeadingElement>(null);
   const [entryId, setEntryId] = useState(datasetEntryId);
-
   if (entryId !== datasetEntryId) {
     setEntryId(datasetEntryId);
     setInput(EMPTY_ENTRY_FORM_INPUT);
+    setStage("judgment");
+    setChoice(null);
+    setTranslations(EMPTY_TRANSLATIONS);
     setFieldErrors({});
-    // The latch needs no reset here: the runner remounts this form per entry, so a new entry
-    // is a new latch. (Writing a ref during render is forbidden, and the remount makes it
-    // unnecessary.)
   }
-
-  const fields = entryFormFields(input.evaluation);
+  useEffect(() => {
+    if (stage === "translation") heading.current?.focus();
+  }, [stage]);
 
   function edit<K extends keyof EntryFormInput>(key: K, value: EntryFormInput[K]): void {
     setInput((current) => ({ ...current, [key]: value }));
-    setFieldErrors((current) => {
-      if (!(key in current)) return current;
-      const next = { ...current };
-      delete next[key];
-      return next;
-    });
+    // A translation of a previous judgment/correction must never follow a changed sentence.
+    setChoice(null);
+    setTranslations(EMPTY_TRANSLATIONS);
+    setFieldErrors({});
   }
-
-  function submit(): void {
-    const check = checkEntryForm(input);
-    if (!check.complete) {
-      setFieldErrors(check.fieldErrors);
+  function commit(skip: boolean): void {
+    if (submittedEntryId.current === datasetEntryId) return;
+    const judgment = checkEntryForm(input);
+    if (!judgment.complete) {
+      setStage("judgment");
+      setFieldErrors(judgment.fieldErrors);
       return;
     }
-
-    setFieldErrors({});
+    const payload: ValidationResponseInput = { ...judgment.payload };
+    if (!skip && input.evaluation !== "cannot_evaluate") {
+      if (choice === null) {
+        setFieldErrors({
+          translationChoice: "Choose English, Filipino, or both, or use Skip translation.",
+        });
+        return;
+      }
+      if (choice === "english" || choice === "both")
+        payload.englishTranslation = translations.englishTranslation;
+      if (choice === "filipino" || choice === "both")
+        payload.filipinoTranslation = translations.filipinoTranslation;
+    }
+    const parsed = validationResponseInputSchema.safeParse(payload);
+    if (!parsed.success) {
+      setFieldErrors(
+        Object.fromEntries(
+          parsed.error.issues.map((issue) => [String(issue.path[0]), issue.message]),
+        ),
+      );
+      return;
+    }
     submittedEntryId.current = datasetEntryId;
-
-    // Enqueue and advance synchronously: the runner persists in the background and shows the
-    // next entry immediately. Nothing is awaited here, so nothing here can report the response
-    // as saved — the queue's confirmation is the only thing that does, through the runner's
-    // save status. The latch releases when the entry changes (above) or, if the runner holds
-    // this entry for a backlog drain, on the next submit attempt path below.
-    //
-    // The runner remounts this form per entry (`key={entry.id}`), which is the primary reset;
-    // the render-time reset above covers the prop-change path. Either way a second click for
-    // the same entry finds the latch closed, and the queue's per-key idempotency holds even
-    // if the latch is ever bypassed.
-    onValidSubmit(check.payload);
+    setFieldErrors({});
+    onValidSubmit(parsed.data);
   }
-
-  // The transition covers the synchronous advance the submit triggers. There is no awaited
-  // write anymore, so `isPending` is brief by construction rather than by network — the
-  // control still reports its own in-progress state per `design-system`, and the latch above
-  // is still what makes the single-flight guarantee.
-  //
-  // Entry transitions never disable this form: while the skeleton shows, this
-  // component is not rendered at all, and a revealed entry arrives immediately
-  // interactive. Only `isPending` governs availability here — the submit LABEL
-  // stays "Save and continue" rather than borrowing the "Saving…" text, because
-  // reporting a presentational pause as a server write would be exactly the routine saving
-  // commentary the study removed, and `aria-busy` stays reserved for a genuine pending write.
-  const submitState = submitControlState(isPending, t);
-
+  function submit(): void {
+    if (stage === "translation") {
+      commit(false);
+      return;
+    }
+    const judgment = checkEntryForm(input);
+    if (!judgment.complete) {
+      setFieldErrors(judgment.fieldErrors);
+      return;
+    }
+    if (input.evaluation === "cannot_evaluate") {
+      commit(true);
+      return;
+    }
+    setFieldErrors({});
+    setStage("translation");
+  }
+  const fields = entryFormFields(input.evaluation);
   return (
     <form
       noValidate
       className="flex flex-col gap-6"
       onSubmit={(event) => {
         event.preventDefault();
-        if (submittedEntryId.current === datasetEntryId) return;
-        startTransition(() => {
-          submit();
-        });
+        if (submittedEntryId.current !== datasetEntryId) startTransition(submit);
       }}
     >
-      <AnswerGroup
-        legend={t("validation.evaluation.legend")}
-        hint={t("validation.evaluation.hint")}
-        options={EVALUATION_CHOICES.map((choice) => ({
-          value: choice.value,
-          label: t(EVALUATION_LABEL_KEYS[choice.value]),
-        }))}
-        value={input.evaluation}
-        onChange={(value) => {
-          // The radiogroup reports a `string`; the enum decides what may be recorded. Re-parsing
-          // rather than casting means a future fifth option that reached this component without
-          // being in `EVALUATION_CHOICES` would be ignored rather than stored.
-          const parsed = evaluationSchema.safeParse(value);
-          if (parsed.success) edit("evaluation", parsed.data);
-        }}
-        disabled={isPending}
-        error={fieldErrors["evaluation"]}
-      />
-
-      {fields.correction ? (
-        <Field
-          label={t("validation.correction.label")}
-          name="correctedInstruction"
-          description={t("validation.correction.description")}
-          error={fieldErrors["correctedInstruction"]}
-          required
-        >
-          {({ id, describedBy, invalid }) => (
-            <textarea
-              id={id}
+      {stage === "judgment" ? (
+        <>
+          <AnswerGroup
+            legend={t("validation.evaluation.legend")}
+            hint={t("validation.evaluation.hint")}
+            options={EVALUATION_CHOICES.map((option) => ({
+              value: option.value,
+              label: t(EVALUATION_LABEL_KEYS[option.value]),
+            }))}
+            value={input.evaluation}
+            onChange={(value) => {
+              const result = evaluationSchema.safeParse(value);
+              if (result.success) edit("evaluation", result.data);
+            }}
+            disabled={isPending}
+            error={fieldErrors.evaluation}
+          />
+          {fields.correction ? (
+            <Field
+              label={t("validation.correction.label")}
               name="correctedInstruction"
-              lang="ilo"
-              rows={3}
-              value={input.correctedInstruction}
+              description={t("validation.correction.description")}
+              error={fieldErrors.correctedInstruction}
+              required
+            >
+              {({ id, describedBy, invalid }) => (
+                <textarea
+                  id={id}
+                  name="correctedInstruction"
+                  lang="ilo"
+                  rows={3}
+                  value={input.correctedInstruction}
+                  disabled={isPending}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                  onChange={(event) => edit("correctedInstruction", event.currentTarget.value)}
+                  className={controlClasses({ invalid })}
+                />
+              )}
+            </Field>
+          ) : null}
+          <Button type="submit" size="lg" disabled={isPending} aria-busy={isPending || undefined}>
+            {input.evaluation === "cannot_evaluate" ? "Save and continue" : "Continue"}
+          </Button>
+        </>
+      ) : (
+        <>
+          <div className="flex flex-col gap-3" data-translation-step="true">
+            <h2 ref={heading} tabIndex={-1} className="text-heading">
+              Would you like to translate this sentence?
+            </h2>
+            <p className="text-small text-ink-muted">
+              You can translate into English, Filipino, or both. Translation is optional.
+            </p>
+            {fields.correction ? (
+              <div className="flex flex-col gap-2">
+                <p className="text-small font-semibold">Translate your corrected sentence:</p>
+                <p lang="ilo" className="text-body">
+                  {input.correctedInstruction}
+                </p>
+              </div>
+            ) : null}
+          </div>
+          <AnswerGroup
+            legend="Choose a language"
+            options={[
+              { value: "english", label: "English" },
+              { value: "filipino", label: "Filipino" },
+              { value: "both", label: "Both" },
+            ]}
+            value={choice}
+            onChange={(value) => {
+              if (value === "english" || value === "filipino" || value === "both") {
+                setChoice(value);
+                setFieldErrors({});
+              }
+            }}
+            disabled={isPending}
+            error={fieldErrors.translationChoice}
+          />
+          {(["englishTranslation", "filipinoTranslation"] as const)
+            .filter(
+              (name) =>
+                choice === "both" ||
+                (choice === "english" && name === "englishTranslation") ||
+                (choice === "filipino" && name === "filipinoTranslation"),
+            )
+            .map((name) => (
+              <Field
+                key={name}
+                name={name}
+                label={
+                  name === "englishTranslation" ? "English translation" : "Filipino translation"
+                }
+                error={fieldErrors[name]}
+                required
+              >
+                {({ id, describedBy, invalid }) => (
+                  <textarea
+                    id={id}
+                    name={name}
+                    lang={name === "englishTranslation" ? "en" : "fil"}
+                    rows={3}
+                    value={translations[name]}
+                    disabled={isPending}
+                    aria-describedby={describedBy}
+                    aria-invalid={invalid}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      setTranslations((current) => ({
+                        ...current,
+                        [name]: value,
+                      }));
+                      setFieldErrors({});
+                    }}
+                    className={controlClasses({ invalid })}
+                  />
+                )}
+              </Field>
+            ))}
+          <div className="flex flex-col gap-3">
+            {choice !== null ? (
+              <Button
+                type="submit"
+                size="lg"
+                disabled={isPending}
+                aria-busy={isPending || undefined}
+              >
+                Save translations and continue
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="secondary"
+              size="lg"
               disabled={isPending}
-              aria-describedby={describedBy}
-              aria-invalid={invalid}
-              onChange={(event) => edit("correctedInstruction", event.currentTarget.value)}
-              className={controlClasses({ invalid })}
-            />
-          )}
-        </Field>
-      ) : null}
-      <div className="flex flex-col gap-3">
-        <Button
-          type="submit"
-          size="lg"
-          disabled={submitState.disabled}
-          aria-busy={submitState.ariaBusy}
-        >
-          {submitState.label}
-        </Button>
-      </div>
+              onClick={() => startTransition(() => commit(true))}
+            >
+              Skip translation
+            </Button>
+            <Button
+              type="button"
+              variant="quiet"
+              disabled={isPending}
+              onClick={() => {
+                setStage("judgment");
+                setFieldErrors({});
+              }}
+            >
+              Back to judgment
+            </Button>
+          </div>
+        </>
+      )}
     </form>
   );
 }

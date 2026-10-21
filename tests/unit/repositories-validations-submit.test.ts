@@ -22,8 +22,8 @@ function harness(result: SupabaseRpcResultLike) {
   };
   return { rpc, repository: new SupabaseValidationsRepository(client) };
 }
-describe("judgment-only submit repository", () => {
-  it("sends exactly six named arguments to v2 and returns stored attribution", async () => {
+describe("optional research translation submit repository", () => {
+  it("sends exactly eight named arguments to v3 and returns stored attribution", async () => {
     const { rpc, repository } = harness({
       data: [{ status: "recorded", response_id: "stored", reservation_released: true }],
       error: null,
@@ -33,12 +33,14 @@ describe("judgment-only submit repository", () => {
       responseId: "stored",
       reservationReleased: true,
     });
-    expect(rpc).toHaveBeenCalledExactlyOnceWith("submit_validation_response_v2", {
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("submit_validation_response_v3", {
       p_response_id: "R_1",
       p_batch_id: "B_1",
       p_dataset_entry_id: "D_1",
       p_evaluation: "incorrect",
       p_corrected_instruction: "Nalinteg.",
+      p_english_translation: null,
+      p_filipino_translation: null,
       p_created_at: "2026-10-21T00:00:00Z",
     });
   });

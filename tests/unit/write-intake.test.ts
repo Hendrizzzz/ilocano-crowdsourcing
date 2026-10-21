@@ -195,12 +195,7 @@ describe("write-intake acceptance", () => {
       submitValidation({ evaluation: "correct_natural", coverageCount: 999, isComplete: true }),
     ).rejects.toBeInstanceOf(WriteIntentError);
   });
-  for (const key of [
-    "englishTranslation",
-    "filipinoTranslation",
-    "translationLanguage",
-    "translationText",
-  ]) {
+  for (const key of ["translationLanguage", "translationText"]) {
     it(`refuses retired ${key} instead of stripping it`, async () => {
       await expect(
         submitValidation({ evaluation: "correct_natural", [key]: "retired research value" }),
