@@ -292,6 +292,7 @@ export type AllocationFailureReason =
   | "unknown_validator"
   | "persistence"
   | "not_configured"
+  | "consent_required"
   | "screening_required"
   | "throttled";
 

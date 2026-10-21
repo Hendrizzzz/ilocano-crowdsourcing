@@ -140,10 +140,7 @@ describe("K-5 — the session loading boundary is the skeleton in the route shel
     // and renders both. What this proves is the geometry: heading once,
     // description once, skeleton once, in the validation main landmark.
     const loading = mount(
-      <ValidationPageShell
-        title={t("validate.meta.title")}
-        description={t("validate.meta.description")}
-      >
+      <ValidationPageShell title={t("validate.meta.title")}>
         <ValidationSkeleton />
       </ValidationPageShell>,
     );
@@ -151,7 +148,8 @@ describe("K-5 — the session loading boundary is the skeleton in the route shel
 
     expect(loading.one("main#main h1")?.textContent).toBe(t("validate.meta.title"));
     expect(loading.one("main#main [data-skeleton='validation']")).toBeTruthy();
-    expect(loading.container.textContent ?? "").toContain(t("validate.meta.description"));
+    expect(loading.container.textContent ?? "").not.toContain(t("validate.meta.description"));
+    expect(loading.all("main > p")).toHaveLength(0);
     // No duplicate layout beside the skeleton: no card text, no form, no button.
     expect(loading.all("button").length).toBe(0);
     expect(loading.all("form").length).toBe(0);
@@ -199,8 +197,6 @@ describe("K-6 — the start working phase is the skeleton, not a preparing card"
     const text = started.container.textContent ?? "";
     expect(text).not.toContain(t("validateStart.working"));
     expect(text).not.toContain(t("validateStart.working.ariaLabel"));
-    const fil = translatorFor("fil");
-    expect(text).not.toContain(fil("validateStart.working"));
   });
 });
 
@@ -255,6 +251,8 @@ describe("K-9 — the skeleton shares geometry with the real UI, not a redraw", 
     const expectedOption = answerOptionClasses({ selected: false });
     for (const option of options) {
       expect(option.getAttribute("class")).toBe(expectedOption);
+      expect(option.querySelectorAll(".h-4")).toHaveLength(1);
+      expect(option.querySelectorAll(".h-3")).toHaveLength(0);
     }
 
     // Save-button block mirrors Button size="lg" geometry (min-h-13 px-7 py-3.5, full width).

@@ -87,7 +87,6 @@ export function ValidationSkeleton({ upcomingInstructionLength = null }: Validat
                   <span className="border-ink grid size-6 shrink-0 place-items-center rounded-full border-2 bg-transparent" />
                   <span className="flex min-w-0 flex-1 flex-col gap-2">
                     <span className="bg-paper-sunken h-4 w-3/4 rounded-full" />
-                    <span className="bg-paper-sunken h-3 w-full rounded-full" />
                   </span>
                 </div>
               ))}

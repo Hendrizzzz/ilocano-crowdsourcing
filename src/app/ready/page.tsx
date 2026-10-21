@@ -3,49 +3,9 @@ import Link from "next/link";
 
 import { Card } from "@/components/ui/card";
 import { translatorFor } from "@/lib/i18n/copy";
-import { getInterfaceLocale } from "@/lib/i18n/interface-locale-cookie";
 
-/**
- * Enrollment confirmation — Phase 3, step 3 of the public sequence.
- *
- * This route confirms ONE thing: the anonymous validator profile was persisted.
- * It renders no identifier, no proficiency, no counters, and no timestamps, because
- * a confirmation screen that echoes a stored profile is a screen that has to be
- * kept correct as the profile changes, and none of it helps the participant.
- *
- * It deliberately does NOT link to a BATCH route, and that is still true: `/validate/<batchId>`
- * needs a batch identifier, and a batch identifier does not exist until the server has chosen one.
- * An honest dead end that says what is coming is better than a link to a 404, and better than a
- * screen implying a batch is one click away when it is not implemented.
- *
- * This paragraph previously read "Allocation is Phase 4, so there is nothing to link to yet", and that
- * was false from the moment `requestBatchAction` existed and stayed false while this page linked
- * nowhere. It has been corrected here rather than left standing, because a comment asserting that a
- * capability is absent is a claim someone will believe — and the verification pass for Phase 5 caught
- * exactly that, on a task that was ticked as having corrected this very sentence and had not.
- *
- * It DOES link back to `/start`. The original reason it linked nowhere — "so it cannot
- * link to a route that does not exist" — was satisfied trivially by having no links, and
- * it turned a dangling-link test into a guarantee of a dead end. `/start` does exist, so
- * linking to it costs nothing and gives a visitor who reached this route directly the one
- * thing they were missing: a way to answer the question that creates an identity.
- *
- * ============================================================================
- * THE PAGE IS LOCALIZED, AND EVERY SENTENCE ON IT IS STILL UNCONDITIONALLY TRUE
- * ============================================================================
- * The reasoning below about not attesting to an enrollment that may not have happened is
- * unchanged by localization, and the properties it protects are properties of the FILIPINO text
- * just as much as the English. The Filipino rendering makes the same three claims and hedges in the
- * same places: `generateMetadata` exists because the document title is interface copy, and the page
- * body reads the same cookie, so the two can never describe the page in different languages.
- *
- * One thing is deliberately NOT localized here, and it is the most important thing on the page: the
- * locale is not evidence of anything. No sentence in either language says or implies that a
- * Filipino interface means anything about a participant, and nothing on this page is derived from
- * the locale. A test asserts the page still renders no proficiency value and no identifier.
- */
 export async function generateMetadata(): Promise<Metadata> {
-  const t = translatorFor(await getInterfaceLocale());
+  const t = translatorFor("en");
 
   return {
     // The page title and the page's own `h1` are the same approved string, so they share one
@@ -55,58 +15,8 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-/**
- * Rendered as a page with no database or network dependency.
- *
- * It is NO LONGER a static page. `interface-localization` made it read the interface-locale cookie
- * so `<html lang>` and this page's copy are correct on the first paint, and `pnpm run build` now
- * reports `ƒ /ready`. The earlier "static page" phrasing was left in place by that change and is
- * corrected here: a cookie is per-browser server-observable state, which is what made the route
- * dynamic, and no database is involved at any point.
- *
- * WHY THIS PAGE MAKES NO CLAIM ABOUT WHAT ALREADY HAPPENED
- * --------------------------------------------------------
- * An earlier version of this route assumed what the reviewer proved false: its header
- * said "the enrollment already happened inside the Server Action that navigated here".
- * It did not *always* have. There is no `middleware.ts` in this project and this route
- * has no session dependency, so anyone who typed `/ready`, followed a stale bookmark,
- * or arrived from a shared link got a page stating "A random code was generated for you
- * and saved to the database" and "A copy of that code was kept in this browser only".
- * None of that had happened. They left believing they were enrolled, and their
- * screening answer had never been collected.
- *
- * Two fixes were available and this is the second.
- *
- * GATING was the richer one: set an anonymous presence flag at enrollment and redirect
- * here without it. It was rejected on the merits, not on effort. The flag would have to
- * be a cookie, because `middleware` cannot read `localStorage` - which means inventing
- * the first piece of server-observable per-browser state in this project and reopening
- * D2's premise, which is that the server cannot know who a browser is at render time. It
- * also fails badly when cookies are blocked: the participant enrolls, is bounced back to
- * `/start`, is recognised by the resume round trip, returns here, and is bounced again.
- * An infinite loop, on a reachable and ordinary browser configuration.
- *
- * A client island reading the stored identifier has no cookie failure mode, but it has
- * an unavoidable one of its own: the server cannot read browser storage, so its first
- * render has to be the safe variant and the confirmation appears one frame later. Every
- * participant who legitimately just enrolled would see "you have not started" flash
- * first. There is no browser in this project, so that behaviour could not be verified
- * here - only asserted.
- *
- * SOFTENING THE COPY is what this route does. Every sentence below is true whether or
- * not an enrollment has happened, so the page is correct for every visitor who can reach
- * it, with no new mechanism, no new state, no hydration question, and no dependence on a
- * DOM this project does not have. The confirmation is weaker: it explains the scheme
- * rather than attesting that it ran. That is the honest trade, and it is recorded in
- * `tasks.md` as the reason, with gating named as the correct long-term answer if the
- * study later needs an attestation this page cannot make.
- *
- * The reassuring content is deliberately preserved. "Nothing identifying was collected",
- * "kept with your validator identity", and "not derived from anything about you" are the
- * ethics-relevant parts of this page, and every one of them is unconditionally true.
- */
 export default async function ReadyPage() {
-  const locale = await getInterfaceLocale();
+  const locale = "en" as const;
   const t = translatorFor(locale);
 
   return (

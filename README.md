@@ -3,9 +3,9 @@
 A research web application for crowdsourced validation of a synthetic Ilocano local-navigation
 dataset.
 
-Anonymous validators screen themselves for Ilocano proficiency, receive a coverage-aware batch of
-dataset entries, judge each entry, supply a correction when the judgment calls for one, and
-optionally attach research translations. A protected researcher area reports coverage, inspects
+Anonymous validators explicitly agree to research data use, screen themselves for Ilocano proficiency,
+receive a coverage-aware batch of dataset entries, judge each entry, and supply a correction when
+the judgment calls for one. A protected researcher area reports coverage, inspects
 disagreements, and exports the research data. Nothing in the public flow identifies a participant.
 
 | Field              | Value                                                                                                    |
@@ -16,8 +16,10 @@ disagreements, and exports the research data. Nothing in the public flow identif
 | Toolchain          | Node.js `>=24 <27`, pnpm `12.6.0`                                                                        |
 | Roadmap phase      | Phases 1-7 closed and archived; Phase 8's first slice (research export) complete; Phase 9 underway       |
 | Specs in force     | 28 capabilities, 177 requirements, 641 scenarios (`openspec/specs/`)                                     |
-| Test suite         | 112 unit files (2105 tests), 12 DOM files (137 tests), 18 integration files (305 tests)                  |
+| Test suite         | 113 unit files (1814 tests), 12 DOM files (155 tests), 19 integration files (313 tests)                  |
 | Research readiness | **NOT READY for Phase 11 distribution** — two operator-side gaps, see [Known gaps](#known-gaps)          |
+
+The consent/schema deployment procedure is [docs/CONSENT-MIGRATION.md](docs/CONSENT-MIGRATION.md).
 
 The authoritative progress ledger is `docs/ROADMAP.md`. This file is orientation; that file is the
 record.
@@ -93,17 +95,16 @@ The public sequence is fixed and is specified in `openspec/specs/`:
 ```
 landing  →  screening  →  anonymous validator setup  →  batch of entries
           →  per-entry judgment  →  correction (when required)
-          →  translation choice (English / Filipino / both / skip)
           →  batch completion  →  continue, or finish the attempt
 ```
 
 | Route                            | Role                                                                                                            |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `/`                              | Landing page. No identifier, no counters, no research content                                                   |
-| `/start`                         | Ilocano proficiency screening. The one approved question, five options                                          |
+| `/start`                         | Ilocano proficiency screening and explicit research-use consent                                                 |
 | `/ready`                         | Enrollment confirmation. Renders no identifier, no proficiency, no timestamps                                   |
 | `/validate`                      | Batch orchestration: resumes an interrupted batch or allocates a new one, then renders the first entry in place |
-| `/validate/[batchId]`            | The validation screen: one sentence, one judgment, conditional correction, translation choice                   |
+| `/validate/[batchId]`            | The validation screen: one sentence, one judgment, conditional correction                                       |
 | `/researcher/sign-in`            | Researcher sign-in                                                                                              |
 | `/researcher`                    | Protected dashboard: coverage, diagnostics, operational panel                                                   |
 | `/researcher/entries/[id]`       | Protected per-entry review                                                                                      |
@@ -116,19 +117,18 @@ landing  →  screening  →  anonymous validator setup  →  batch of entries
 These are not aspirations. Each is a requirement in `openspec/specs/`, backed by a test.
 
 - **The synthetic dataset is immutable.** Validators judge it; nothing ever writes back onto a
-  dataset entry. Corrections and translations are response data.
-- **`Cannot confidently evaluate` never completes an entry.** It requires no correction and carries
-  no research translation.
-- **Completion is pooled per entry.** An entry is complete when its stored responses collectively
-  hold a valid judgment, a covering English translation, and a covering Filipino translation —
-  possibly from three different responses.
+  dataset entry. Corrections are response data.
+- **`Cannot confidently evaluate` never completes an entry.** It requires no correction.
+- **Collection completion requires a valid judgment.** One evaluable stored response with its required
+  non-blank correction completes collection. Disagreements still require researcher review.
 - **An attempt is the unit of participation, not a person.** The attempt identifier is minted
   server-side, held in session-scoped browser storage, and is never presented, counted, or exported
   as evidence of a distinct human being.
 - **No identifying information is collected.** No name, email, student ID, phone number, or
   address. No fingerprinting, no trackers, no person counts.
-- **Research translations are per-response and optional.** Interface localization (the ENG/FIL
-  switcher) is a separate concern and never touches a stored research value.
+- **Consent is explicit and attempt-scoped.** The server records the notice version and acceptance
+  timestamp. Old attempts are never silently consented. The interface is English-only and collects no
+  research translations.
 - **The researcher area is server-authoritative.** Authorization is enforced in a layout on the
   server; refusals are real 403 responses, not rendered pages.
 
@@ -149,10 +149,9 @@ excluded from the formatter because a reformat must never change it.
 ```
 immutable synthetic dataset
       → dataset import (canonical dataset entries)
-      → anonymous screening and validator setup
+      → informed consent, anonymous screening and attempt setup
       → coverage-aware batch allocation (server-authoritative)
       → per-entry validation, conditional correction
-      → per-response research translation
       → persisted responses
       → researcher review and adjudication
       → validated dataset export

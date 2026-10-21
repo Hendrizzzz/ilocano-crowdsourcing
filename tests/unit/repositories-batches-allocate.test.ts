@@ -84,7 +84,7 @@ describe("SupabaseBatchesRepository.allocate", () => {
     // keys — not just that it called something — is what catches a rename here.
     expect(harness.calls()).toEqual([
       {
-        fn: "allocate_validation_batch_v1",
+        fn: "allocate_validation_batch_v2",
         args: {
           p_validator_id: "VAL_a81d92c1",
           p_batch_id: "VAL_a81d92c1-2026-09-30T00:00:00.000Z",
@@ -164,6 +164,14 @@ describe("SupabaseBatchesRepository.allocate", () => {
 
     expect(error).toBeInstanceOf(RepositoryError);
     expect((error as RepositoryError).operation).toBe("validation_batches.allocate");
+  });
+
+  it("maps the named database consent refusal without disguising it as exhaustion", async () => {
+    const harness = rpcHarness([{ data: null, error: pgError("P0001", "consent_required") }]);
+    await expect(harness.repository.allocate(INPUT)).rejects.toMatchObject({
+      operation: "validation_batches.allocate",
+      detail: "consent_required",
+    });
   });
 
   it("wraps a call that never got an answer rather than leaving it unhandled", async () => {

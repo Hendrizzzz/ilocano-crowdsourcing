@@ -750,7 +750,7 @@ describe("CB-8/CB-9 — finishing writes nothing, retires the attempt, and the t
     expect(h.pushes).toEqual([]);
   });
 
-  it("gives the two controls different, equally prominent labels in both catalogs", async () => {
+  it("gives the two controls different, equally prominent labels in English", async () => {
     // Distinctness by CONTENT as well as by role, in the language actually rendered. Two controls
     // carrying the same string would satisfy every structural assertion in this file while offering
     // the participant one choice described twice.
@@ -759,25 +759,16 @@ describe("CB-8/CB-9 — finishing writes nothing, retires the attempt, and the t
       t("validate.finished.finish"),
     ]);
     expect(t("validate.finished.continue")).not.toBe(t("validate.finished.finish"));
+  });
+});
 
-    const fil = translatorFor("fil");
-    const filView = mount(<FinishedBatch locale="fil" />);
-    const filTexts = filView
-      .all("button, a")
-      .map((node) => (node.textContent ?? "").replace(/\s+/g, " ").trim());
-    expect(filTexts).toEqual([fil("validate.finished.continue"), fil("validate.finished.finish")]);
-    expect(filTexts[0]).not.toBe(filTexts[1]);
-    // And neither Filipino label fell back to English, which is what a missing key renders as. The
-    // comparison is against the LIVE catalog rather than a literal written out here, because a second
-    // inventory of two keys is a second thing to keep in step and the one that drifts is the one
-    // being tested.
-    for (const [key, value] of [
-      ["validate.finished.continue", filTexts[0]],
-      ["validate.finished.finish", filTexts[1]],
-    ] as const) {
-      expect(value, `${key} fell back to English`).not.toBe(t(key));
-      expect(value.length).toBeGreaterThan(0);
-    }
-    filView.unmount();
+describe("consent-required continue", () => {
+  it("links to agreement without retiring the attempt and keeps Finish available", async () => {
+    h.result = { status: "failed", reason: "consent_required" };
+    await view.pressAndSettle(continueControl());
+    expect(view.one<HTMLAnchorElement>('a[href="/start"]').textContent).toBe(t("consent.cta"));
+    expect(h.clears).toBe(0);
+    expect(h.pushes).toEqual([]);
+    expect(finishControl().disabled).toBe(false);
   });
 });

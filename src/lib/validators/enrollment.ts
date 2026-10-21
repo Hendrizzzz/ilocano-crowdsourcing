@@ -8,6 +8,8 @@ import { isRepositoryError, type ValidatorsRepository } from "@/lib/repositories
 import { parseWriteIntent } from "@/lib/server/write-intake";
 import {
   ilocanoProficiencySchema,
+  consentAgreementSchema,
+  type ConsentAgreement,
   type AnonymousValidatorId,
   type IlocanoProficiency,
   type ValidatorProfile,
@@ -54,7 +56,7 @@ import {
  */
 
 /** What the caller asked for. A screening answer, and nothing else. */
-export interface EnrollmentRequest {
+export interface EnrollmentRequest extends ConsentAgreement {
   /**
    * Exactly one approved proficiency choice. There is no decline value: the
    * corrected methodology requires an answer before an enrollment may be
@@ -132,6 +134,14 @@ export async function enrollValidator(
   // unapproved proficiency. At the action boundary this is a second parse of an
   // already-validated value, which is cheap and keeps the guarantee here.
   const proficiency = parseScreeningAnswer(request.ilocanoProficiency);
+  const agreement = parseWriteIntent(
+    consentAgreementSchema,
+    {
+      consentAccepted: request.consentAccepted,
+      consentVersion: request.consentVersion,
+    },
+    { schemaName: "consentAgreement" },
+  );
 
   const profile: ValidatorProfile = {
     id: createAnonymousValidatorId() as AnonymousValidatorId,
@@ -139,6 +149,8 @@ export async function enrollValidator(
     createdAt: timestamp,
     lastActiveAt: timestamp,
     totalValidations: INITIAL_TOTAL_VALIDATIONS,
+    consentVersion: agreement.consentVersion,
+    consentAcceptedAt: timestamp,
   };
 
   try {

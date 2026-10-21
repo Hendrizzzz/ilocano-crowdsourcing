@@ -93,3 +93,10 @@ deletes the precondition block and confirms the message changes.
 verified against a real PostgreSQL engine via PGlite, which evaluates the same SQL for
 constraints, foreign keys, and RLS — but that is not the same as verifying against Supabase, and
 applying them to a project is a separate deployment step recorded in `docs/ROADMAP.md`.
+
+The current forward migration `20261021120000_consent_and_judgment_only.sql` retires
+research translation columns and v1 allocation/submission functions, introduces the
+consent receipt pair and receipt RPC, and provides judgment-only v2 allocation/submission.
+Existing rows and all nontranslation research values are preserved. Historical
+migration descriptions above describe their original schema stages. Follow
+`docs/CONSENT-MIGRATION.md` for preflight, coordinated application, and recovery.

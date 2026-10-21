@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { EntryCard } from "@/components/validation/entry-card";
 import { parseSyntheticDataset } from "@/lib/dataset/synthetic-source";
-import { ENGLISH_COPY, FILIPINO_COPY, translatorFor } from "@/lib/i18n/copy";
+import { ENGLISH_COPY, translatorFor } from "@/lib/i18n/copy";
 
 /**
  * The chrome `EntryCard` is HANDED, so the rendered assertion is about the sentence and not about
@@ -266,117 +266,27 @@ describe("what the catalog may and may not import", () => {
     expect(contents).not.toMatch(/from "next\//);
     expect(contents).not.toMatch(/require\(/);
   });
-
-  it("the type layer forbids a lookup indexed by research data", () => {
-    // The only guard here that can see a key which does not exist yet.
-    //
-    // A behavioural test cannot pin this. `translatorFor` returns `Translate = (key: CopyKey) =>
-    // string`, and `CopyKey` is derived from the catalog, so the only way to look up an instruction
-    // is to pass it where a `CopyKey` is expected - which is a TYPE error, not a runtime one. Enumerating
-    // plausible offending expressions cannot close that gap, because a new one may be written in a
-    // shape nobody listed. So the property is asserted where it lives, and `@ts-expect-error` fails
-    // the type-check if the expression ever becomes legal.
-    //
-    // Each directive is paired with a POSITIVE assertion immediately after it. That pairing is the
-    // part that makes this a guard rather than a comment: an unused `@ts-expect-error` is itself an
-    // error, so if the type ever widened, the directive would stop suppressing anything and
-    // `pnpm run typecheck` would name the line. The positive case is here so a reader can see the
-    // legal spelling too.
-    const t = translatorFor("en");
-
-    // Legal: a real catalog key, and the positive control for the pair below.
-    expect(t("validate.entry.label")).toBe(ENGLISH_COPY["validate.entry.label"]);
-
-    // The entry is built from the real dataset rather than written out, for the reason this
-    // repository has recorded repeatedly: a hand-written sample tests the sample.
-    const entry = readFirstInstruction();
-    expect(entry.instruction.length).toBeGreaterThan(0);
-
-    // Illegal: research data used as a lookup key, written the way it would actually be written.
-    //
-    // The `@ts-expect-error` is the guard. It is not decorative in either direction: an unused
-    // directive is itself a type error, so if `CopyKey` ever widened to `string` the directive would
-    // stop suppressing anything and `pnpm run typecheck` would fail on this line.
-    // @ts-expect-error `entry.instruction` is `string`, which is not assignable to `CopyKey`
-    const viaInstruction: string = t(entry.instruction);
-
-    // The runtime half, and it is the part a reader can check without the type-checker. The catalog
-    // is keyed by a closed set of literals, so an instruction — or a dataset identifier, or anything
-    // else derived from a record — resolves to NOTHING. There is no entry to render in place of the
-    // sentence, in either language, which is why a lookup of this shape could only ever have produced
-    // `undefined` and a blank screen rather than a plausible wrong string.
-    expect(viaInstruction).toBeUndefined();
-    // @ts-expect-error the same rule in the other language: a locale choice cannot make an
-    // instruction a key. Written twice deliberately - one directive would cover one call site, and a
-    // second file could take the other language without anything noticing.
-    expect(translatorFor("fil")(entry.instruction)).toBeUndefined();
-  });
 });
 
 describe("the instruction is on the page", () => {
-  // ===============================================================================================
-  // THE RENDERED ASSERTION THIS FILE PREVIOUSLY DECLINED TO WRITE, WRITTEN NOW THAT THERE IS A PAGE
-  // ===============================================================================================
-  // The file's header used to say there was nothing to render and that a rendered assertion "would be
-  // asserting the absence of a page rather than the property of one, and it would keep passing after
-  // someone built the page wrong". Both halves were true and the conclusion was still wrong: a page
-  // was built, and the declined assertion is the one that would have described it.
-  //
-  // It renders `EntryCard` rather than the route, and that is a deliberate choice rather than a
-  // smaller one. `EntryCard` is the single module that holds a stored instruction, it imports NO copy
-  // catalog, and rendering it needs no server-only stub, no repository, and no credential — so this
-  // assertion is about the research material and nothing else. The route's own rendered assertions
-  // (one entry present, nine absent, chrome localized) live in `tests/unit/validation-routes.test.tsx`,
-  // which is their right home; putting them here would have given this file a second subject and a
-  // second set of stubs to keep working.
-  it("renders the stored sentence byte-for-byte, in a shell it was handed", () => {
+  it("renders the immutable source instruction verbatim with Ilocano language annotation", () => {
     const entry = readFirstInstruction();
-    const markup = renderToStaticMarkup(
+    const html = renderToStaticMarkup(
       <EntryCard entry={entry} {...CHROME} label={ENGLISH_COPY["validate.entry.label"]} />,
     );
-
-    // THE CLAIM: the sentence as stored is present, exactly, and the interface's language cannot
-    // have touched it. The sentence is a long, specific string, so containment of it is not
-    // coincidence — which is the property a marker-based check could never have had.
-    expect(markup).toContain(entry.instruction);
-    expect(markup).toContain(ENGLISH_COPY["validate.entry.label"]);
-
-    // THE NARRATIVE CONTROL, and it is the one that would catch a real regression: a participant on
-    // the Filipino interface must see the same sentence and different chrome. If the entry card
-    // resolved any part of itself through the catalog, THIS assertion fails while the English one
-    // still passes — which is precisely the blindness a single-locale render would leave in place.
-    const filMarkup = renderToStaticMarkup(
-      <EntryCard entry={entry} {...CHROME} label={FILIPINO_COPY["validate.entry.label"]} />,
-    );
-    expect(filMarkup).toContain(entry.instruction);
-    expect(filMarkup).toContain(FILIPINO_COPY["validate.entry.label"]);
-    expect(filMarkup).not.toBe(markup);
-
-    // And the mechanism the control relies on, asserted so a reader knows the difference is real:
-    // the two catalogs genuinely differ for this key. If they ever stopped differing this test would
-    // fail on `not.toBe`, which is the intended direction — the narrative control would be
-    // meaningless if the chrome were identical.
-    expect(FILIPINO_COPY["validate.entry.label"]).not.toBe(ENGLISH_COPY["validate.entry.label"]);
+    expect(html).toContain(entry.instruction);
+    expect(html).toContain('lang="ilo"');
+  });
+  it("refuses a dataset instruction as a copy key at the type boundary", () => {
+    const entry = readFirstInstruction();
+    const t = translatorFor("en");
+    expect(t("validate.entry.label")).toBe(ENGLISH_COPY["validate.entry.label"]);
+    // @ts-expect-error Research instructions are data, never interface copy keys.
+    const result = t(entry.instruction);
+    expect(result).toBeUndefined();
   });
 });
 
-/**
- * A source file's CODE, with comments removed.
- *
- * Comments are removed because this file's very first draft read `copy.ts` raw and reported it as
- * importing `@/lib/repositories/supabase` and referencing `DatasetEntry` - both of which it does,
- * in the module header, in the sentences explaining that it does NEITHER. The guard was reporting
- * the documentation of its own subject.
- *
- * That is the defect already recorded in this repository from the other direction, where a guard was
- * SATISFIED by a comment instead. A substring anchor that reads prose is a guard that cries wolf,
- * and a guard that cries wolf gets deleted - which is how a real violation would get in later.
- *
- * KNOWN LIMIT, stated because a silent one is worse: a `//` inside a string literal would be read
- * as a comment and truncate that line. No file under `src/` contains a URL in a string, and the
- * catalog is asserted to be pure data below, so the risk here is a shortened line rather than a
- * missed one.
- */
-function read(relativePath: string): string {
-  return stripComments(readFileSync(join(SOURCE_ROOT, relativePath), "utf8"));
+function read(path: string): string {
+  return stripComments(readFileSync(join(SOURCE_ROOT, path), "utf8"));
 }

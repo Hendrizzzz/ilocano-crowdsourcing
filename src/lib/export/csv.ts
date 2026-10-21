@@ -9,7 +9,7 @@
  * The rules, and why each exists:
  *
  *   - a field containing a comma, a double quote, CR, or LF is wrapped in double quotes — without
- *     this a translation containing a comma silently becomes two columns, which is the classic way
+ *     this a correction containing a comma silently becomes two columns, which is the classic way
  *     a research export corrupts itself;
  *   - an embedded double quote is DOUBLED (`"` → `""`) — the escape RFC 4180 defines, and the one a
  *     naive implementation forgets;
@@ -24,7 +24,7 @@
  * unchanged, and a consumer parsing the CSV strips one leading `'` before a
  * dangerous character as the guard, not the data. Measured against all 4,800
  * merged source records, zero fields start dangerous, so no current byte
- * changes — the guard covers validator-authored corrections and translations
+ * changes — the guard covers validator-authored corrections
  * Phase 11 is about to collect. Header rows never start dangerous and JSON
  * exports (no formula evaluation) are untouched.
  *

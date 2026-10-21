@@ -24,7 +24,6 @@ import { ILOCANO_PROFICIENCY_CHOICES, type AnonymousValidatorId } from "@/schema
  */
 
 const EN = translatorFor("en");
-const FIL = translatorFor("fil");
 
 const STORED = "VAL_0000abcd" as AnonymousValidatorId;
 const MINTED = "VAL_deadbeef" as AnonymousValidatorId;
@@ -117,70 +116,6 @@ describe("decideEnrollment", () => {
   });
 });
 
-/**
- * The same guarantees, in the other language.
- *
- * The two `describe` blocks above assert claims about COPY, not about control flow: that a
- * failure says nothing was saved, that a resume failure does not ask for a screening option, and
- * that the two subjects are worded differently. Localizing the failure messages was a change to
- * that copy, and a translation that drops the "nothing was saved" sentence would leave a
- * Filipino participant unable to tell whether to retry - which is the precise harm the sentence
- * exists to prevent. Running the same assertions against `FIL` is what makes the localization
- * claim here rather than assumed.
- *
- * `isSafeToRetry` is a helper rather than an inlined regex because the English and Filipino
- * sentences are different words ("nothing was saved" / "Walang nase-save") and a single
- * alternation would either be unreadable or would be one long pattern nobody verifies.
- */
-describe("failure copy in Filipino", () => {
-  const isSafeToRetry = (message: string): boolean => /nase-save|nagbago|binago/i.test(message);
-
-  it("still says nothing was saved or changed, in every reason and subject", () => {
-    for (const reason of ["not_configured", "invalid", "persistence"] as const) {
-      for (const subject of ["enrollment", "resume"] as const) {
-        expect(isSafeToRetry(messageForFailure(reason, subject, FIL))).toBe(true);
-      }
-    }
-  });
-
-  it("gives the two subjects different Filipino copy, so the resume path never asks for an option", () => {
-    // The English guard above is a /pick one of the options/i pattern. That shape is not available
-    // here without writing the Filipino sentence into the test, which would prove this one
-    // translation rather than the rule. The rule is that the two subjects are DIFFERENT STRINGS, and
-    // that is what is asserted: the resume key cannot be reading the enrollment key.
-    for (const reason of ["not_configured", "invalid", "persistence"] as const) {
-      expect(messageForFailure(reason, "resume", FIL)).not.toBe(
-        messageForFailure(reason, "enrollment", FIL),
-      );
-    }
-  });
-
-  it("leaks no credential, variable name, host, or table in any message", () => {
-    for (const reason of ["not_configured", "invalid", "persistence"] as const) {
-      for (const subject of ["enrollment", "resume"] as const) {
-        expect(messageForFailure(reason, subject, FIL)).not.toMatch(
-          /SUPABASE|service_role|https?:\/\/|\.ts|stack|Error:/,
-        );
-      }
-    }
-  });
-
-  it("routes a failure through the translator rather than keeping an English fallback", () => {
-    // The regression this guards is a component passing no translator and silently rendering
-    // English. A translator that IGNORES the locale and returns the English catalog would
-    // satisfy every assertion above, so the negative is asserted directly: the two languages
-    // must actually differ for at least the messages the flow renders.
-    const reasons = ["not_configured", "invalid", "persistence"] as const;
-    const differing = reasons.filter(
-      (reason) =>
-        messageForFailure(reason, "enrollment", FIL) !==
-        messageForFailure(reason, "enrollment", EN),
-    );
-
-    expect(differing.length).toBe(reasons.length);
-  });
-});
-
 describe("decideResume", () => {
   it("reports a restored validator as ready with no identifier to store", () => {
     // `validatorId: null` is meaningful, not a gap: the browser already holds it, and
@@ -260,21 +195,6 @@ describe("decideResume", () => {
     expect(decision.kind).toBe("ready");
     expect(decision).not.toHaveProperty("answer");
   });
-
-  it("carries the SAME answer object through whatever locale rendered the screen", () => {
-    // The locale is presentation only, and this is where that would break first: an answer
-    // threaded through a decision that also localizes copy is one careless line away from being
-    // translated or defaulted. Both languages must produce byte-identical decisions, because the
-    // answer is research data and the language is a display preference.
-    for (const choice of ILOCANO_PROFICIENCY_CHOICES) {
-      const inEnglish = decideResume({ status: "absent" }, choice.value, EN);
-      const inFilipino = decideResume({ status: "absent" }, choice.value, FIL);
-
-      expect(inFilipino).toEqual(inEnglish);
-      // And explicitly not the English failure copy, which is what a missing `t` would produce.
-      expect(JSON.stringify(inFilipino)).not.toContain("The saved identity");
-    }
-  });
 });
 
 describe("the resume-then-enroll guarantee", () => {
@@ -307,16 +227,6 @@ describe("the resume-then-enroll guarantee", () => {
     expect(state.ariaBusy).toBeUndefined();
     expect(state.label).toBe("Continue");
   });
-
-  it("localizes the control label in both states without changing either state", () => {
-    // The pending/ready distinction is behaviour and is asserted identically in both languages;
-    // only the label is presentation. If a translation flipped these, the control would tell a
-    // Filipino participant it is "Continue" while it is actually refusing input.
-    expect(submitControlState(false, FIL).label).not.toBe(submitControlState(false, EN).label);
-    expect(submitControlState(true, FIL).label).not.toBe(submitControlState(true, EN).label);
-    expect(submitControlState(true, FIL).disabled).toBe(true);
-    expect(submitControlState(false, FIL).disabled).toBe(false);
-  });
 });
 
 describe("the resume announcement", () => {
@@ -324,13 +234,8 @@ describe("the resume announcement", () => {
     // This used to be a module-level `RESUMED_NOTICE` constant, and it is now a catalog key read
     // through the same translator as everything else. The two claims below are about the English
     // wording because that is the approved copy; the localization claim is separate.
-    expect(EN("screening.resumed")).toMatch(/left off/i);
+    expect(EN("screening.resumed")).toMatch(/browser session/i);
     // And it must not read as though something new was created.
     expect(EN("screening.resumed")).not.toMatch(/new validator|created|signed up/i);
-  });
-
-  it("says the same thing in Filipino without claiming a new validator was created", () => {
-    expect(FIL("screening.resumed")).toMatch(/browser/);
-    expect(FIL("screening.resumed")).not.toBe(EN("screening.resumed"));
   });
 });

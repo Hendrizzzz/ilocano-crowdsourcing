@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 
 import { EntryCard } from "@/components/validation/entry-card";
 import { ValidationSkeleton } from "@/components/validation/validation-skeleton";
+import { ConsentRequired } from "@/components/onboarding/consent-required";
+
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { InterfaceLocale } from "@/lib/domain/locale";
@@ -236,6 +238,7 @@ async function postQueuedSave(item: QueuedSave): Promise<SubmitValidationResult>
     reason === "invalid" ||
     reason === "unknown_batch" ||
     reason === "not_in_batch" ||
+    reason === "consent_required" ||
     reason === "not_configured" ||
     reason === "persistence"
   ) {
@@ -290,7 +293,7 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
    * The timer key: the transition id while its interval is still running,
    * null otherwise. Keying the effect on the id alone (not the whole
    * transition object) means a prefetch resolving mid-transition fills in
-   * `next` without restarting the clock, and a locale switch re-renders
+   * `next` without restarting the clock, and a parent update re-renders
    * without touching it either.
    */
   const transitionTimerKey = transition === null || transition.expired ? null : transition.id;
@@ -376,7 +379,7 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
     return () => {
       discarded = true;
     };
-    // `locale` is deliberately not a dependency: switching language must not prefetch another
+    // `locale` is deliberately not a dependency: an unrelated render must not prefetch another
     // entry. (No disable directive: the effect body references no locale value, so there is
     // nothing for exhaustive-deps to ask for.)
   }, [initial.batchId, view.position, phase]);
@@ -385,7 +388,7 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
    * While anything is unconfirmed, leaving loses work. The warning is removed the moment the
    * queue drains — a participant with nothing pending is never nagged.
    *
-   * This also covers the locale switch: it navigates away through a form POST, which fires
+   * This also covers the parent update: it navigates away through a form POST, which fires
    * `beforeunload` like any other navigation, so a pending save is never silently discarded
    * by a language change.
    */
@@ -705,6 +708,7 @@ function SaveStatus({
           const reason = state !== undefined && state.kind === "unsaved" ? state.reason : null;
           const retryable =
             reason === "persistence" || reason === "not_configured" || reason === "throttled";
+          if (reason === "consent_required") return <ConsentRequired key={item.key} />;
           return (
             <div key={item.key} className="flex flex-col gap-2">
               <p className="text-small text-status-alert font-semibold">

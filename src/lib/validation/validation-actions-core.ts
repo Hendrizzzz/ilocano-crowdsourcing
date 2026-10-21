@@ -1,3 +1,4 @@
+import { hasCurrentConsent } from "@/lib/validators/consent";
 import { z } from "zod";
 
 import { createValidationResponseId } from "@/lib/domain/validation-response-id";
@@ -5,6 +6,7 @@ import {
   POSTGREST_UNIQUE_VIOLATION_CODE,
   isRepositoryError,
   type BatchesRepository,
+  type ValidatorsRepository,
   type EntryReservationsRepository,
   type ValidationsRepository,
 } from "@/lib/repositories";
@@ -74,6 +76,7 @@ const submitValidationIntentSchema = z.strictObject({
 export type SubmitValidationIntent = z.output<typeof submitValidationIntentSchema>;
 
 export interface ValidationActionDependencies {
+  readonly validators: Pick<ValidatorsRepository, "findById">;
   readonly batches: Pick<BatchesRepository, "findById">;
   readonly validations: Pick<ValidationsRepository, "insert">;
   readonly entryReservations: Pick<EntryReservationsRepository, "releaseReservation">;
@@ -134,6 +137,7 @@ export type SubmitValidationResult =
       readonly status: "failed";
       readonly reason:
         | "invalid"
+        | "consent_required"
         | "not_configured"
         | "unknown_batch"
         | "not_in_batch"
@@ -260,6 +264,9 @@ export async function runSubmitValidation(
     }
 
     validatorId = batch.validatorId;
+    const profile = await deps.validators.findById(validatorId);
+    if (profile === null || !hasCurrentConsent(profile))
+      return { status: "failed", reason: "consent_required" };
   } catch (error) {
     if (isRepositoryError(error)) return { status: "failed", reason: "persistence" };
     throw error;

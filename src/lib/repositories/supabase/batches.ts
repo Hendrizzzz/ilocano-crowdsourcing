@@ -116,7 +116,7 @@ export class SupabaseBatchesRepository implements BatchesRepository {
    * between. The version suffix is load-bearing — a future allocator is a new function, never
    * a redefinition — so the name is asserted whole, not composed from parts.
    */
-  private static readonly ALLOCATE_FUNCTION = "allocate_validation_batch_v1";
+  private static readonly ALLOCATE_FUNCTION = "allocate_validation_batch_v2";
 
   /**
    * Allocates a batch through the versioned function: one RPC call, granted placements back.
@@ -145,6 +145,12 @@ export class SupabaseBatchesRepository implements BatchesRepository {
       }),
     );
     if (result.error !== null) {
+      if (result.error.code === "P0001" && result.error.message === "consent_required") {
+        throw new RepositoryError(OPS.allocate, "Current informed consent is required.", {
+          detail: "consent_required",
+          cause: result.error,
+        });
+      }
       throw persistenceFailure(OPS.allocate, context, result.error);
     }
     if (!Array.isArray(result.data)) {

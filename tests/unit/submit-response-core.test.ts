@@ -108,7 +108,7 @@ describe("runSubmitResponse", () => {
   });
 
   it("maps a refusal to a failure without retrying the same bytes", async () => {
-    for (const reason of ["unknown_batch", "not_in_batch"] as const) {
+    for (const reason of ["unknown_batch", "not_in_batch", "consent_required"] as const) {
       const { repository, calls } = createRecordingRepository({
         status: "refused",
         reason,
@@ -158,6 +158,18 @@ describe("runSubmitResponse", () => {
     }
     expect(submit).not.toHaveBeenCalled();
     expect(calls).toHaveLength(0);
+  });
+
+  it("rejects retired research fields before any RPC", async () => {
+    const { repository, calls } = createRecordingRepository();
+    for (const key of ["englishTranslation", "filipinoTranslation", "translationChoice"]) {
+      const result = await runSubmitResponse(
+        intent({ response: { evaluation: "correct_natural", [key]: "retired" } }),
+        { validations: repository, now: DEPS_NOW },
+      );
+      expect(result).toMatchObject({ status: "failed", reason: "invalid" });
+    }
+    expect(calls).toEqual([]);
   });
 
   it("reports a repository failure as persistence, never as a confirmation", async () => {

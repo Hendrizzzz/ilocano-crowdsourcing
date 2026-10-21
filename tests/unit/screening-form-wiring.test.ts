@@ -243,7 +243,7 @@ describe("the server still has no access to browser storage", () => {
   });
 });
 
-describe("the resume path performs no write, anywhere", () => {
+describe("resume never enrolls while explicit agreement writes only the receipt", () => {
   // This is the single most important invariant in the change, and it was guarded by
   // PROSE only: `screening-form.tsx` says in a comment that "the resume path contains no
   // `create` call", and `tasks.md` listed the answer "reaches the enrollment write" as
@@ -259,7 +259,9 @@ describe("the resume path performs no write, anywhere", () => {
     // `create` would be wrong — `enrollValidatorAction` legitimately calls it.
     const source = code(ACTIONS_CORE_PATH);
 
-    const restored = source.slice(source.indexOf('outcome.status === "restored"'));
+    const start = source.indexOf('outcome.status === "restored"');
+    const end = source.indexOf("\nexport ", start);
+    const restored = source.slice(start, end === -1 ? undefined : end);
     expect(restored, "the restored branch is no longer shaped as expected").toContain(
       "validatorId",
     );
@@ -270,35 +272,19 @@ describe("the resume path performs no write, anywhere", () => {
     expect(restored).not.toMatch(/enroll/);
   });
 
-  it("a restored validator is applied and the function returns, never enrolling again", () => {
-    // Deleting the early-return branch leaves a restored validator falling through to the
-    // stale-identifier fallback: the identifier is cleared and a SECOND validator is
-    // created for one person. Third-round review confirmed this mutation left all 498
-    // tests green. Nothing below the decision could catch it, because the damage happens
-    // in the branch that was deleted.
+  it("applies an existing screened attempt only after explicit consent succeeds", () => {
+    // Actual refusal, accepted, and legacy restart behavior is driven in screening-form DOM tests.
     const source = code(FORM_PATH);
-
-    const restoredAt = source.indexOf('decision.kind !== "enroll-fresh"');
-    expect(restoredAt, "the restored branch no longer guards on enroll-fresh").toBeGreaterThan(-1);
-
-    // Both halves of the branch are required, and in this window. Removing the `return`
-    // while keeping the `apply` still falls through, so asserting only `apply` would be
-    // half a guard - which is what the earlier alternation was.
-    const block = source.slice(restoredAt, restoredAt + 200);
-    expect(block).toMatch(/apply\(decision\)/);
-    expect(block, "the restored branch applies the decision but does not return").toMatch(
-      /\breturn\b/,
-    );
-
-    // The stale-identifier fallback must come after the restored branch, never before.
-    const clearAt = source.indexOf("clearStoredValidatorId()");
-    expect(clearAt).toBeGreaterThan(restoredAt);
-
-    // Exactly two enrollment sites - no stored identifier, and an unrecognised one - and
-    // both must pass the participant's own answer through. A third site would mean some
-    // path can enroll without a decision at all.
-    expect(source.match(/await enroll\(/g)).toHaveLength(2);
-    expect(source.match(/await enroll\(answer\)/g)).toHaveLength(2);
+    const consentStart = source.indexOf("await acceptConsentAction(");
+    const acceptedStart = source.indexOf('consent.status === "accepted"', consentStart);
+    expect(consentStart).toBeGreaterThan(-1);
+    expect(acceptedStart).toBeGreaterThan(consentStart);
+    const acceptedEnd = source.indexOf('consent.reason === "absent"', acceptedStart);
+    const accepted = source.slice(acceptedStart, acceptedEnd);
+    expect(accepted).toContain("apply(decision)");
+    expect(accepted).toMatch(/return;/);
+    expect(accepted).not.toMatch(/clearStoredValidatorId|await enroll\(/);
+    expect(source.match(/await enroll\(answer\)/g)).toHaveLength(3);
   });
 
   it("the whole resume action touches the repository read-only", () => {
@@ -346,8 +332,10 @@ describe("the form refuses an empty submit and never fabricates an answer", () =
 
     // The empty case is refused on the form with the field-attached message,
     // before any transition begins.
-    expect(source).toMatch(/if \(selection === null\)/);
-    expect(source).toMatch(/setError\(t\("screening\.failure\.invalid\.enroll"\)\)/);
+    expect(source).toMatch(/if \(selection === null \|\| !consentAccepted\) return/);
+    expect(source).toMatch(
+      /setError\(selection === null \? t\("screening\.failure\.invalid\.enroll"\) : null\)/,
+    );
 
     // Belt and braces: no proficiency LEVEL may appear as a literal ANYWHERE in
     // the component. `run` now takes no argument at all, so a literal level at

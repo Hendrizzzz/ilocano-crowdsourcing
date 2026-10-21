@@ -75,6 +75,7 @@ export async function POST(request: Request): Promise<Response> {
     if (result.reason === "invalid") return json(result, 400);
     if (result.reason === "unknown_batch") return json(result, 404);
     if (result.reason === "not_in_batch") return json(result, 422);
+    if (result.reason === "consent_required") return json(result, 403);
     // Pacing, not a fault: 429 tells a well-behaved client to wait and retry
     // the same bytes, which WILL succeed after the window. Never 503 — nothing
     // is broken — and never collapsed into an honest error.

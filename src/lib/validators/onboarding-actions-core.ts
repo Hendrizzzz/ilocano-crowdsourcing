@@ -5,6 +5,7 @@ import { isWriteIntentError, parseWriteIntent } from "@/lib/server/write-intake"
 import {
   anonymousValidatorIdSchema,
   ilocanoProficiencySchema,
+  consentAgreementSchema,
   type AnonymousValidatorId,
 } from "@/schemas/validator";
 import { z } from "zod";
@@ -83,7 +84,7 @@ import type { PublicThrottle } from "./public-throttle";
  * here means the refusal is a `WriteIntentError` like every other rejection, and
  * it costs one shared definition rather than two.
  */
-const enrollmentIntentSchema = z.strictObject({
+const enrollmentIntentSchema = consentAgreementSchema.extend({
   ilocanoProficiency: ilocanoProficiencySchema,
 });
 
@@ -172,7 +173,11 @@ export async function runEnroll(
   let outcome: EnrollmentOutcome;
   try {
     outcome = await enrollValidator(
-      { ilocanoProficiency: intent.ilocanoProficiency },
+      {
+        ilocanoProficiency: intent.ilocanoProficiency,
+        consentAccepted: intent.consentAccepted,
+        consentVersion: intent.consentVersion,
+      },
       { validators: deps.validators, now: deps.now },
     );
   } catch (error) {
@@ -310,4 +315,55 @@ export async function runResume(
   return outcome.status === "restored"
     ? { status: "restored", validatorId: outcome.validatorId }
     : { status: "absent" };
+}
+
+export type AcceptConsentActionResult =
+  | { readonly status: "accepted" }
+  | {
+      readonly status: "failed";
+      readonly reason: OnboardingFailureReason | "absent" | "screening_required";
+    };
+
+const acceptConsentIntentSchema = consentAgreementSchema.extend({
+  storedId: anonymousValidatorIdSchema,
+});
+
+/** Strict intent, paced before the atomic receipt write; never changes screening or identity. */
+export async function runAcceptConsent(
+  raw: unknown,
+  deps: Pick<OnboardingActionDependencies, "validators" | "now" | "ConfigurationFailure">,
+  throttleContext?: EnrollThrottleContext,
+): Promise<AcceptConsentActionResult> {
+  let intent: z.output<typeof acceptConsentIntentSchema>;
+  try {
+    intent = parseWriteIntent(acceptConsentIntentSchema, raw, {
+      schemaName: "acceptConsentIntent",
+    });
+  } catch (error) {
+    if (isWriteIntentError(error)) return { status: "failed", reason: "invalid" };
+    throw error;
+  }
+  if (
+    throttleContext !== undefined &&
+    !throttleContext.throttle.check("enroll", throttleContext.originKey)
+  ) {
+    return { status: "failed", reason: "throttled" };
+  }
+  try {
+    const result = await deps.validators.acceptConsent(
+      intent.storedId,
+      intent.consentVersion,
+      deps.now().toISOString(),
+    );
+    if (result === "accepted") return { status: "accepted" };
+    return {
+      status: "failed",
+      reason: result === "not_screened" ? "screening_required" : "absent",
+    };
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: isConfigurationFailure(error, deps) ? "not_configured" : "persistence",
+    };
+  }
 }

@@ -83,6 +83,7 @@ export const DATASET_ENTRIES_OPERATIONS = {
 } as const satisfies Record<keyof DatasetEntriesRepository, RepositoryOperation>;
 
 export const VALIDATORS_OPERATIONS = {
+  acceptConsent: "validators.acceptConsent",
   // Divergence 2 of 2: the method is `create`, the union is named after the persistence call.
   create: "validators.insert",
   findById: "validators.findById",

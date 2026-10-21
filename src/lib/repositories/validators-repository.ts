@@ -13,6 +13,12 @@ import type { IsoDateTimeString } from "./types";
  * Raises `RepositoryError` on failure — see `@/lib/repositories/errors`.
  */
 export interface ValidatorsRepository {
+  /** Atomically accepts the current notice, preserving an existing receipt for that version. */
+  acceptConsent(
+    id: AnonymousValidatorId,
+    version: string,
+    at: IsoDateTimeString,
+  ): Promise<"accepted" | "absent" | "not_screened">;
   /** Persists a new anonymous profile. A duplicate ID raises `RepositoryError`; it does not upsert. */
   create(profile: ValidatorProfile): Promise<ValidatorProfile>;
 

@@ -269,6 +269,7 @@ describe("submitting a validation on a CONFIGURED deployment", () => {
       "entryReservations",
       "now",
       "validations",
+      "validators",
     ]);
     expect(deps["batches"]).toBe(batches);
     expect(deps["validations"]).toBe(validations);

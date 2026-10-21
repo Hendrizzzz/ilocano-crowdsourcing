@@ -27,7 +27,7 @@ import { mount, type Mounted } from "./support/dom-harness";
  *   T-4   an early save confirmation does not shorten the interval
  *   T-5   a late save confirmation does not extend the interval
  *   T-6   presenting a third entry starts its own full interval
- *   T-7   same-entry re-renders and locale switches restart nothing and save nothing
+ *   T-7   same-entry re-renders and parent updatees restart nothing and save nothing
  *   T-8   unmounting mid-interval cleans the timer up
  *   T-9   the single-flight latch still holds (double submit enqueues once)
  *   T-10  the final entry transitions with no sixth-entry timer
@@ -122,7 +122,7 @@ function deferred<T>() {
 
 let view: Mounted;
 
-function mountRunner(locale: "en" | "fil" = "en"): void {
+function mountRunner(locale: "en" = "en"): void {
   view = mount(
     <ValidationSessionRunner
       locale={locale}
@@ -148,9 +148,6 @@ async function answerFully(): Promise<void> {
   const group = view.all('[role="radiogroup"]')[0] as HTMLElement;
   const buttons = Array.from(group.querySelectorAll('button[role="radio"]'));
   await view.pressAndSettle(buttons[0]!);
-  const groups = view.all('[role="radiogroup"]');
-  const choice = (groups[1] as HTMLElement).querySelectorAll('button[role="radio"]');
-  await view.pressAndSettle(choice[3]!);
 }
 
 async function submitCurrent(): Promise<void> {
@@ -350,7 +347,7 @@ describe("T-6 — each transition gets its own full interval", () => {
   });
 });
 
-describe("T-7 — same-entry renders and locale switches change nothing", () => {
+describe("T-7 — same-entry renders and parent updatees change nothing", () => {
   it("neither restarts the timer, saves, prefetches, nor advances", async () => {
     h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
     h.saveScript.push(async () => recordedFor("OD_0001"));
@@ -364,10 +361,10 @@ describe("T-7 — same-entry renders and locale switches change nothing", () => 
     const prefetchesAfterSubmit = h.prefetchCalls.length;
 
     await advanceTransition(1000);
-    // Same entry, new locale: a re-render, not a change.
+    // Same entry, same locale: a re-render, not a change.
     view.rerender(
       <ValidationSessionRunner
-        locale="fil"
+        locale="en"
         initial={{ batchId: BATCH_ID, entry: E1, position: 1, total: 3, completedCount: 0 }}
       />,
     );

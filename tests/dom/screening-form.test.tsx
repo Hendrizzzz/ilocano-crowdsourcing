@@ -1,259 +1,221 @@
-/**
- * The screening form's write wiring, driven for real.
- *
- * =================================================================================================
- * WHY THIS FILE EXISTS, AND WHY IT IS NOT A SOURCE SCAN
- * =================================================================================================
- * Every guard here closes a call site that a mutation probe found **unguarded**: mutating the site
- * left all 881 unit tests green. `renderToStaticMarkup` cannot close any of them, because it never
- * fires a handler and can only ever see the idle state — both documented in
- * `tests/unit/onboarding-routes.test.tsx` long before this change existed. So these are
- * behavioural: a real click, a real form submit, and the effect observed in the DOM.
- *
- *   SF-1  the screening options stay inert while a write is in flight
- *   SF-2  the Continue control is disabled while a write is in flight
- *   SF-3  an empty submit sends no request and identifies the missing answer
- *   SF-4  the payload carries the participant's ANSWER, and there is no decline path
- *   SF-5  an enrolled participant is navigated into the validation flow
- *
- * =================================================================================================
- * WHY SF-4 HAS TWO TESTS AND THE SECOND IS NOT REDUNDANT
- * =================================================================================================
- * `expect(enroll).toEqual([{ … }])` also passes against a stub that records nothing and returns a
- * canned value for every call — it would pass whether or not the component passed an answer at all.
- * So the EMPTY submit is asserted separately and must send NOTHING: no request, no navigation, and
- * a field-attached error instead. If the mock were inert, or the component sent one value on every
- * path, one of the two tests fails.
- * **A claim with a paired opposite is a measurement; a claim on its own is a decoration.**
- *
- * =================================================================================================
- * WHAT EACH GUARD DOES **NOT** CATCH  (design.md D3)
- * =================================================================================================
- * Stated per test. A guard whose limits are undocumented is how the six vacuous guards in this
- * repository's history survived review.
- */
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { ScreeningForm } from "@/app/start/screening-form";
-import { translatorFor } from "@/lib/i18n/copy";
+import { CONSENT_AGREEMENT_LABEL, CONSENT_NOTICE_VERSION } from "@/lib/validators/consent";
+import { ILOCANO_PROFICIENCY_CHOICES } from "@/schemas/validator";
 import { mount, neverResolves, type Mounted } from "./support/dom-harness";
-
-const t = translatorFor("en");
-
-/**
- * Hoisted so the `vi.mock` factories — which are lifted above every import — close over the SAME
- * object the assertions read. A recorder created at module scope would be a different object by the
- * time a factory ran, and every assertion would read `[]` and pass.
- */
 const h = vi.hoisted(() => ({
   pushes: [] as string[],
   written: [] as string[],
   cleared: 0,
-  storedId: null as string | null,
-  mintedId: "v-0123456789abcdef0123456789abcdef",
-  /** Payloads exactly as the component sent them. */
+  stored: null as string | null,
   enroll: [] as unknown[],
   resume: [] as unknown[],
-  /** When set, `enrollValidatorAction` returns this, holding the transition open. */
-  holdEnroll: null as null | (() => Promise<never>),
+  consent: [] as unknown[],
+  order: [] as string[],
+  holdEnroll: false,
+  holdConsent: false,
+  resumeResult: { status: "restored" } as unknown,
+  consentResult: { status: "accepted" } as unknown,
 }));
-
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: (href: string) => {
+      h.order.push("navigate");
       h.pushes.push(href);
     },
-    replace: () => undefined,
-    prefetch: () => undefined,
-    back: () => undefined,
-    forward: () => undefined,
-    refresh: () => undefined,
   }),
 }));
-
 vi.mock("@/lib/validators/browser-identity", () => ({
-  readStoredValidatorId: () => h.storedId,
+  readStoredValidatorId: () => h.stored,
   writeStoredValidatorId: (id: string) => {
+    h.order.push("store");
     h.written.push(id);
   },
   clearStoredValidatorId: () => {
-    h.cleared += 1;
+    h.cleared++;
+    h.stored = null;
   },
 }));
-
 vi.mock("@/lib/validators/actions", () => ({
-  enrollValidatorAction: vi.fn(async (raw: unknown) => {
+  enrollValidatorAction: async (raw: unknown) => {
+    h.order.push("enroll");
     h.enroll.push(raw);
-    if (h.holdEnroll) return h.holdEnroll();
-    // `status: "enrolled"` is the real vocabulary. The feasibility spike in this project mocked
-    // `status: "created"`, which does not exist and drives `decideEnrollment` down its FAILURE
-    // branch — a wrong literal that happened to be unexercised, and exactly what a later reader
-    // would trust.
-    return { status: "enrolled", validatorId: h.mintedId };
-  }),
-  resumeValidatorAction: vi.fn(async (raw: unknown) => {
+    if (h.holdEnroll) return neverResolves();
+    return { status: "enrolled", validatorId: "v-0123456789abcdef0123456789abcdef" };
+  },
+  resumeValidatorAction: async (raw: unknown) => {
+    h.order.push("resume");
     h.resume.push(raw);
-    return { status: "absent" };
-  }),
+    return h.resumeResult;
+  },
+  acceptConsentAction: async (raw: unknown) => {
+    h.order.push("consent");
+    h.consent.push(raw);
+    if (h.holdConsent) return neverResolves();
+    return h.consentResult;
+  },
 }));
-
-/** Index 4 is `not_confident` — a concrete choice, never a default. */
-const NOT_CONFIDENT = 4;
-
 let view: Mounted;
-
-function form(): HTMLFormElement {
+function form() {
   return view.one<HTMLFormElement>("form");
 }
-
-function options(): HTMLButtonElement[] {
+function radios() {
   return view.all('button[role="radio"]') as HTMLButtonElement[];
 }
-
-/** The Continue control. */
-function continueControl(): HTMLButtonElement {
-  return view.one<HTMLButtonElement>('form button[type="submit"]');
+function agree() {
+  view.press(view.one('input[type="checkbox"]'));
 }
-
-/**
- * Selects an option. A write can only begin from an answered form now — an
- * empty submit identifies the missing answer and sends nothing — so the
- * pending-state tests answer first.
- */
-function answerNotConfident(): void {
-  view.press(options()[NOT_CONFIDENT]);
+function answer(index = 4) {
+  view.press(radios()[index]!);
 }
-
-/** Mounts, answers, submits, and leaves the transition OPEN — for the pending-state tests. */
-function beginPendingWrite(): void {
-  h.holdEnroll = neverResolves;
-  answerNotConfident();
-  view.submitForm(form());
-}
-
+const agreement = { consentAccepted: true, consentVersion: CONSENT_NOTICE_VERSION };
 beforeEach(() => {
-  h.pushes.length = 0;
-  h.written.length = 0;
+  for (const key of ["pushes", "written", "enroll", "resume", "consent", "order"] as const)
+    h[key].length = 0;
   h.cleared = 0;
-  h.storedId = null;
-  h.holdEnroll = null;
-  h.enroll.length = 0;
-  h.resume.length = 0;
+  h.stored = null;
+  h.holdEnroll = false;
+  h.holdConsent = false;
+  h.resumeResult = { status: "restored" };
+  h.consentResult = { status: "accepted" };
   view = mount(<ScreeningForm locale="en" />);
 });
-
 afterEach(() => {
   view.unmount();
   vi.clearAllMocks();
 });
-
-describe("SF-4 — the payload carries the answer, not a fabricated level", () => {
-  it("sends the option the participant actually chose", async () => {
-    view.press(options()[NOT_CONFIDENT]);
-    await view.submitFormAndSettle(form());
-
-    // Not `ILOCANO_PROFICIENCY_CHOICES[1]`. Index 1 is the "Fluent" bypass that round six of the
-    // archived review found, and choosing index 4 is precisely what lets this assertion catch it.
-    expect(h.enroll).toEqual([{ ilocanoProficiency: "not_confident" }]);
-
-    // WEAKNESS: a mutation hardcoding `not_confident` passes. The scope is "the chosen option is
-    // transmitted, verified for one level", and it is that, not more.
+describe("explicit screening agreement", () => {
+  it("starts unchecked and preserves five ordered neutral proficiency labels", () => {
+    // WEAKNESS: Markup and state are observed in happy-dom; CSS rendering and real keyboard focus remain outside this synthetic DOM test.
+    expect(view.one<HTMLInputElement>('input[type="checkbox"]').checked).toBe(false);
+    expect(view.container.textContent).toContain(CONSENT_AGREEMENT_LABEL);
+    expect(radios().map((r) => r.textContent)).toEqual(
+      ILOCANO_PROFICIENCY_CHOICES.map((c) => c.label),
+    );
+    expect(new Set(radios().map((r) => r.className)).size).toBe(1);
   });
-
-  it("sends exactly nothing when nothing is selected, and says what is missing", async () => {
-    await view.submitFormAndSettle(form());
-
-    // The control for the test above — see the file header for why this is not redundant.
-    // An empty submit is refused on the form: no request, no navigation, and the
-    // missing answer is identified on the screening control.
-    expect(h.enroll).toEqual([]);
-    expect(h.pushes).toEqual([]);
-    expect(form().textContent).toContain(t("screening.failure.invalid.enroll"));
-
-    // WEAKNESS: asserts the message is SHOWN, not that it is attached to the control a screen
-    // reader announces with the options. That attachment is asserted in
-    // `tests/unit/onboarding-routes.test.tsx` by error-prop wiring.
-  });
-});
-
-describe("SF-5 — a successful enrollment navigates into validation", () => {
-  it("navigates to /validate and stores the minted identifier", async () => {
-    answerNotConfident();
-    await view.submitFormAndSettle(form());
-
-    expect(h.pushes).toEqual(["/validate"]);
-    expect(h.written).toEqual([h.mintedId]);
-
-    // WEAKNESS: observes both effects but not their ORDER. A mutation that navigated before storing
-    // would pass. Sequencing is a real property and is NOT covered here.
-  });
-
-  it("does not navigate while the action is still in flight", async () => {
-    beginPendingWrite();
-    await view.settle();
-
-    expect(h.pushes).toEqual([]);
-
-    // WEAKNESS: the positive half is the test above; this one only establishes that the negative
-    // state is reachable, which is what makes that positive half a measurement rather than a
-    // tautology.
-  });
-});
-
-describe("SF-2 — the primary control is inert while a write is in flight", () => {
-  it("disables Continue, because a double press mints two validators", async () => {
-    expect(continueControl().disabled).toBe(false);
-
-    beginPendingWrite();
-    await view.settle();
-
-    // The property, stated directly. `submitControlState` is already asserted three times in
-    // `onboarding-routes.test.tsx`; what was unobserved is that the BUTTON BINDS it — `submitState`
-    // had **0 hits** anywhere in `tests/unit` before this change. This is the first assertion
-    // anywhere connecting that decision to a rendered control.
-    expect(continueControl().disabled).toBe(true);
-
-    // WEAKNESS: observes `disabled`, not the whole accessible state. `aria-busy` is asserted for
-    // the OTHER component in `feasibility-spike.test.tsx`; it is not asserted here.
-  });
-});
-
-describe("SF-3 — the refusal clears once the participant answers", () => {
-  it("submits normally after an empty attempt followed by a choice", async () => {
+  it("refuses agreement absence before any resume, enrollment, or navigation", async () => {
+    // WEAKNESS: Action mocks record calls; a different unmocked persistence channel would not be counted by this no-request assertion.
+    h.stored = "v-0123456789abcdef0123456789abcdef";
+    answer();
     await view.submitFormAndSettle(form());
     expect(h.enroll).toEqual([]);
-
-    answerNotConfident();
+    expect(h.resume).toEqual([]);
+    expect(h.consent).toEqual([]);
+    expect(h.pushes).toEqual([]);
+    const checkbox = view.one<HTMLInputElement>('input[type="checkbox"]');
+    expect(checkbox.getAttribute("aria-invalid")).toBe("true");
+    const error = view.one('[role="alert"]');
+    expect(error.id).toBe(checkbox.getAttribute("aria-describedby"));
+    expect(error.textContent).toMatch(/agree before continuing/);
+  });
+  it("requires an answer even when consent is checked", async () => {
+    // WEAKNESS: The missing-answer branch is exercised; a proficiency-dependent refusal for a particular valid choice is covered separately.
+    agree();
     await view.submitFormAndSettle(form());
-
-    // WHY A SEPARATE DESCRIBE: the refusal must not wedge the form — one
-    // governs the answeredness of the form, the other that a refused submit
-    // leaves the form usable. A red that cannot be attributed may be failing
-    // for an unrelated reason, so each lives under its own name.
-    expect(h.enroll).toEqual([{ ilocanoProficiency: "not_confident" }]);
-    expect(h.pushes).toEqual(["/validate"]);
-
-    // WEAKNESS: observes that the refused-then-answered sequence completes, not
-    // that the error text itself disappeared from the accessibility tree. That
-    // attachment is asserted by error-prop wiring in
-    // `tests/unit/onboarding-routes.test.tsx`.
+    expect(h.enroll).toEqual([]);
+    expect(h.resume).toEqual([]);
+    expect(view.container.textContent).toMatch(/pick one of the options/);
+  });
+  it.each(ILOCANO_PROFICIENCY_CHOICES.map((c, index) => ({ ...c, index })))(
+    "enrolls the actual $value answer and displayed consent version",
+    async ({ value, index }) => {
+      answer(index);
+      agree();
+      await view.submitFormAndSettle(form());
+      expect(h.enroll).toEqual([{ ilocanoProficiency: value, ...agreement }]);
+      expect(h.order).toEqual(["enroll", "store", "navigate"]);
+      expect(h.pushes).toEqual(["/validate"]);
+    },
+  );
+  it("clears the agreement error when checked and permits resubmission", async () => {
+    // WEAKNESS: One error-and-recovery sequence is observed; a later third submission path could still behave differently.
+    answer();
+    await view.submitFormAndSettle(form());
+    agree();
+    expect(view.all('[role="alert"]')).toHaveLength(0);
+    await view.submitFormAndSettle(form());
+    expect(h.enroll).toHaveLength(1);
+  });
+  it("disables all options, checkbox and Continue during enrollment", async () => {
+    // WEAKNESS: A held enrollment promise establishes pending state; a real transport failure during that state is not simulated here.
+    answer();
+    agree();
+    h.holdEnroll = true;
+    view.submitForm(form());
+    await view.settle();
+    expect(radios().every((r) => r.disabled)).toBe(true);
+    expect(view.one<HTMLInputElement>("input").disabled).toBe(true);
+    expect(view.one<HTMLButtonElement>('button[type="submit"]').disabled).toBe(true);
+    expect(h.pushes).toEqual([]);
+  });
+  it("does not persist agreement in a new browser storage field", async () => {
+    // WEAKNESS: The injected browser identity adapter is observed; another unknown browser storage API remains the whole-source scanner's concern.
+    answer();
+    agree();
+    await view.submitFormAndSettle(form());
+    expect(h.written).toEqual(["v-0123456789abcdef0123456789abcdef"]);
   });
 });
-
-describe("SF-1 — the screening options are inert while a write is in flight", () => {
-  it("disables every option, so a selection cannot change mid-write", async () => {
-    expect(options().some((o) => o.disabled)).toBe(false);
-
-    beginPendingWrite();
+describe("legacy attempt agreement", () => {
+  beforeEach(() => {
+    h.stored = "v-0123456789abcdef0123456789abcdef";
+  });
+  it("records current consent before navigation while preserving the identifier and screening answer", async () => {
+    // WEAKNESS: Mocked consent acknowledgement proves ordering only; durable receipt idempotency is independently exercised against PostgreSQL.
+    answer(1);
+    agree();
+    await view.submitFormAndSettle(form());
+    expect(h.order).toEqual(["resume", "consent", "navigate"]);
+    expect(h.consent).toEqual([{ storedId: h.stored, ...agreement }]);
+    expect(h.enroll).toEqual([]);
+    expect(h.written).toEqual([]);
+    expect(h.cleared).toBe(0);
+  });
+  it("keeps pending consent inert and does not navigate early", async () => {
+    // WEAKNESS: The consent promise stays pending; this does not prove a rejected promise is eventually recoverable.
+    answer();
+    agree();
+    h.holdConsent = true;
+    view.submitForm(form());
     await view.settle();
-
-    // ALL options, not the first: a mutation disabling only the first would satisfy
-    // `options()[0].disabled` and leave four selectable.
-    expect(options().map((o) => o.disabled)).toEqual([true, true, true, true, true]);
-
-    // WEAKNESS: observes `disabled` only. Whether a disabled radio remains focusable, and whether
-    // the roving `tabIndex` still reaches it, are NOT asserted — a real keyboard question that a
-    // synthetic DOM cannot answer and that no human has yet checked in a browser.
+    expect(h.consent).toHaveLength(1);
+    expect(h.pushes).toEqual([]);
+    expect(view.one<HTMLInputElement>("input").disabled).toBe(true);
+  });
+  it.each(["invalid", "persistence", "throttled", "not_configured"])(
+    "retains the attempt on a %s consent refusal",
+    async (reason) => {
+      h.consentResult = { status: "failed", reason };
+      answer();
+      agree();
+      await view.submitFormAndSettle(form());
+      expect(h.pushes).toEqual([]);
+      expect(h.cleared).toBe(0);
+      expect(h.enroll).toEqual([]);
+      expect(view.one('[role="alert"]').textContent!.length).toBeGreaterThan(20);
+    },
+  );
+  it.each(["absent", "screening_required"])(
+    "restarts only the %s legacy path with the selected proficiency and consent",
+    async (reason) => {
+      h.consentResult = { status: "failed", reason };
+      answer(2);
+      agree();
+      await view.submitFormAndSettle(form());
+      expect(h.cleared).toBe(1);
+      expect(h.enroll).toEqual([{ ilocanoProficiency: "conversational", ...agreement }]);
+      expect(h.pushes).toEqual(["/validate"]);
+    },
+  );
+  it("uses the current answer if the stored attempt is absent at resume", async () => {
+    // WEAKNESS: One stale identifier outcome is exercised; a concurrent database disappearance after successful resume is a separate case.
+    h.resumeResult = { status: "absent" };
+    answer(3);
+    agree();
+    await view.submitFormAndSettle(form());
+    expect(h.consent).toEqual([]);
+    expect(h.cleared).toBe(1);
+    expect(h.enroll).toEqual([{ ilocanoProficiency: "basic", ...agreement }]);
   });
 });

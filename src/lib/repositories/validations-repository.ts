@@ -17,7 +17,7 @@ export type SubmitResponseOutcome =
     }
   | {
       readonly status: "refused";
-      readonly reason: "unknown_batch" | "not_in_batch";
+      readonly reason: "unknown_batch" | "not_in_batch" | "consent_required";
     };
 
 /**
@@ -33,15 +33,13 @@ export interface SubmitResponseInput {
   readonly datasetEntryId: DatasetEntryId;
   readonly evaluation: string;
   readonly correctedInstruction: string | null;
-  readonly englishTranslation: string | null;
-  readonly filipinoTranslation: string | null;
   readonly createdAt: string;
 }
 
 /**
  * Access to persisted validation responses.
  *
- * ValidationResponse carries the correction and the translation as fields on the *response*,
+ * ValidationResponse carries the correction as fields on the *response*,
  * never as a mutation of the dataset entry — that separation is the immutability guarantee for
  * `data/merged-ilocano-synthetic-data.json` and it is visible in this signature.
  *
@@ -108,7 +106,7 @@ export interface ValidationsRepository {
    *
    * Ids only, and that is the whole design: the exclusion rule reads nothing else about the
    * response, and returning full responses would invite a caller to start reading something —
-   * coverage, an evaluation, a translation — that this method exists to keep out of allocation's
+   * coverage or an evaluation — that this method exists to keep out of allocation's
    * way.
    */
   listEntryIdsForValidator(validatorId: AnonymousValidatorId): Promise<DatasetEntryId[]>;

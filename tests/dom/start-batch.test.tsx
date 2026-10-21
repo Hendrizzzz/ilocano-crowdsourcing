@@ -34,7 +34,7 @@ import { mount, type Mounted } from "./support/dom-harness";
  *   AO-10 the island carries no title and the working state is a skeleton
  *   AO-11 the orchestration's first entry is rendered in place, never discarded
  *   AO-12 the handoff replaces the address once and never pushes a route
- *   AO-13 the shell heading and description are the same mounted nodes across the handoff
+ *   AO-13 the shell heading remains mounted without subtitle geometry across the handoff
  *
  * =================================================================================================
  * WHAT THIS DOES NOT PROVE
@@ -544,8 +544,8 @@ describe("AO-12 — the handoff replaces the address once and never pushes a rou
   });
 });
 
-describe("AO-13 — the shell heading and description are the same mounted nodes across the handoff", () => {
-  it("keeps one h1 and one description from skeleton to first entry with no unmount", async () => {
+describe("AO-13 — the shell heading remains mounted without subtitle geometry across the handoff", () => {
+  it("keeps one h1 and no subtitle from skeleton to first entry with no unmount", async () => {
     // The shell owns the heading and lives OUTSIDE the island, so the handoff
     // swaps only the content slot — but that is a structural argument, and the
     // spec scenario says "the same mounted heading … with no unmount between
@@ -553,18 +553,14 @@ describe("AO-13 — the shell heading and description are the same mounted nodes
     // node identity across the resolve, not just equal text.
     view.unmount();
     const composed = mount(
-      <ValidationPageShell
-        title={t("validate.meta.title")}
-        description={t("validate.meta.description")}
-      >
+      <ValidationPageShell title={t("validate.meta.title")}>
         <StartBatch locale="en" />
       </ValidationPageShell>,
     );
 
     const headingBefore = composed.one("h1");
-    const descriptionBefore = composed.one("main > p");
     expect(headingBefore?.textContent).toContain(t("validate.meta.title"));
-    expect(descriptionBefore?.textContent).toContain(t("validate.meta.description"));
+    expect(composed.all("main > p")).toHaveLength(0);
     expect(composed.one('[data-skeleton="validation"]')).toBeTruthy();
 
     await composed.settle();
@@ -573,7 +569,23 @@ describe("AO-13 — the shell heading and description are the same mounted nodes
     expect(composed.all('[data-skeleton="validation"]')).toHaveLength(0);
     expect(composed.one('[data-runner="session"]')).toBeTruthy();
     expect(composed.one("h1")).toBe(headingBefore);
-    expect(composed.one("main > p")).toBe(descriptionBefore);
+    expect(composed.all("main > p")).toHaveLength(0);
     expect(composed.all("h1")).toHaveLength(1);
+  });
+});
+
+describe("consent-required start", () => {
+  it("links to agreement and preserves the existing screened attempt", async () => {
+    view.unmount();
+    h.startResult = { status: "failed", reason: "consent_required" };
+    h.cleared = 0;
+    h.pushes.length = 0;
+    view = await mountSettled();
+    const onward = view.one<HTMLAnchorElement>('a[href="/start"]');
+    expect(onward.textContent).toBe(t("consent.cta"));
+    expect(view.container.textContent).toContain(t("consent.onward"));
+    expect(view.all("button")).toHaveLength(0);
+    expect(h.cleared).toBe(0);
+    expect(h.pushes).toEqual([]);
   });
 });

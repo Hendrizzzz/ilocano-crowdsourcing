@@ -439,8 +439,6 @@ const dashboardResponse = (
   datasetEntryId: entryId,
   batchId: "batch_01",
   evaluation,
-  englishTranslation: "Go north past the market.",
-  filipinoTranslation: "Dumiretso ka sa hilaga lagpas ng palengke.",
   createdAt: "2026-09-02T12:00:00.000Z",
   updatedAt: "2026-09-02T12:00:00.000Z",
   ...extra,
@@ -543,7 +541,7 @@ describe("the protected home page renders the dashboard from its repositories", 
     const shown = visibleText(html);
     expect(shown).toContain("Stored responses");
     expect(shown).toContain("Cannot-evaluate responses");
-    expect(shown).toContain("Entries with extra packages");
+    expect(shown).toContain("Entries with overlapping judgments");
     expect(shown).toContain("Entries: OD_0002");
     expect(shown).toContain("Late-arrival responses");
     expect(shown).toContain("No late arrivals");

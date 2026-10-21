@@ -1,3 +1,9 @@
+> Current update (2026-10-22): `consent-and-judgment-only-validation` retires research
+> translations and ENG/FIL localization, adds explicit versioned attempt consent, and
+> changes collection completion to one valid judgment with any required correction.
+> Earlier bilingual descriptions and measurements below are historical context.
+> See `docs/CONSENT-MIGRATION.md` and the current OpenSpec change/specs.
+
 # Repository Context Map
 
 A map of this repository: what lives where, how the pieces connect, and where to look for the

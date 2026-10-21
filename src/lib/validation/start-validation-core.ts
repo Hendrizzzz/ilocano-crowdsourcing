@@ -1,3 +1,4 @@
+import { hasCurrentConsent } from "@/lib/validators/consent";
 import "server-only";
 
 import { recognizeInterruptedBatch } from "@/lib/domain/batch-recovery";
@@ -315,6 +316,8 @@ export async function runStartValidation(
     if (profile.ilocanoProficiency === null) {
       return { status: "failed", reason: "screening_required" };
     }
+
+    if (!hasCurrentConsent(profile)) return { status: "failed", reason: "consent_required" };
 
     // Recovery first: an interrupted batch is the participant's own unfinished work, so it
     // wins over a fresh batch. A check that cannot complete falls through to allocation

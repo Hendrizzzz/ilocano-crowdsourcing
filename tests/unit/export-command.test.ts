@@ -60,8 +60,6 @@ const response = (id: string, validatorId: string, entryId: string): ValidationR
   datasetEntryId: entryId,
   batchId: "batch_01",
   evaluation: "correct_natural",
-  englishTranslation: `English from ${validatorId}.`,
-  filipinoTranslation: `Filipino from ${validatorId}.`,
   createdAt: AT,
   updatedAt: AT,
 });

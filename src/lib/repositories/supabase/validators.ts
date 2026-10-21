@@ -34,14 +34,12 @@ interface ValidatorRow {
   created_at: unknown;
   last_active_at: unknown;
   total_validations: unknown;
+  consent_version: unknown;
+  consent_accepted_at: unknown;
 }
 
 /**
- * The five columns, named explicitly. Never `*`.
- *
- * There is deliberately no sixth: the table has no column for a name, email, student id, phone
- * number, address, or social account, and neither the migration nor this mapping has anywhere to
- * put one. That is the anonymity invariant's second, independent half.
+ * Research metadata and consent receipts only. Never an identifying field or `*`.
  */
 const VALIDATOR_COLUMNS = [
   "id",
@@ -49,6 +47,8 @@ const VALIDATOR_COLUMNS = [
   "created_at",
   "last_active_at",
   "total_validations",
+  "consent_version",
+  "consent_accepted_at",
 ] as const satisfies readonly (keyof ValidatorRow)[];
 
 /**
@@ -74,6 +74,11 @@ function toDomain(
       createdAt: toIsoDateTime(row.created_at, "created_at", operation),
       lastActiveAt: toIsoDateTime(row.last_active_at, "last_active_at", operation),
       totalValidations: row.total_validations,
+      consentVersion: row.consent_version ?? null,
+      consentAcceptedAt:
+        row.consent_accepted_at == null
+          ? null
+          : toIsoDateTime(row.consent_accepted_at, "consent_accepted_at", operation),
     },
     operation,
     context,
@@ -88,6 +93,8 @@ function toRow(profile: ValidatorProfile): Record<string, unknown> {
     created_at: profile.createdAt,
     last_active_at: profile.lastActiveAt,
     total_validations: profile.totalValidations,
+    consent_version: profile.consentVersion ?? null,
+    consent_accepted_at: profile.consentAcceptedAt ?? null,
   };
 }
 
@@ -108,6 +115,28 @@ export class SupabaseValidatorsRepository implements ValidatorsRepository {
 
   constructor(client: SupabaseClientLike) {
     this.client = client;
+  }
+
+  async acceptConsent(
+    id: AnonymousValidatorId,
+    version: string,
+    at: IsoDateTimeString,
+  ): Promise<"accepted" | "absent" | "not_screened"> {
+    const result = await awaitQuery(OPS.acceptConsent, "validators.acceptConsent", () =>
+      this.client.rpc("record_attempt_consent_v1", {
+        p_validator_id: id,
+        p_consent_version: version,
+        p_accepted_at: at,
+      }),
+    );
+    expectNoError(result, OPS.acceptConsent, "validators.acceptConsent");
+    if (result.data === "accepted" || result.data === "absent" || result.data === "not_screened")
+      return result.data;
+    throw new RepositoryError(
+      OPS.acceptConsent,
+      "The consent write returned no recognized confirmation.",
+      { detail: "unrecognized consent acknowledgement" },
+    );
   }
 
   /**

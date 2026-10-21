@@ -1,3 +1,4 @@
+import { hasCurrentConsent } from "@/lib/validators/consent";
 import "server-only";
 
 import {
@@ -236,6 +237,8 @@ export async function allocateBatch(
       return { status: "failed", reason: "screening_required" satisfies AllocationFailureReason };
     }
 
+    if (!hasCurrentConsent(profile)) return { status: "failed", reason: "consent_required" };
+
     const size = resolveBatchSize(request.requestedSize, dependencies.config);
     const minted = dependencies.newBatch(request.validatorId);
 
@@ -321,6 +324,9 @@ export async function allocateBatch(
     // propagates: swallowing an unknown throwable is how a real bug becomes a "persistence
     // failure" that nobody investigates.
     if (!isRepositoryError(error)) throw error;
-    return { status: "failed", reason: "persistence" };
+    return {
+      status: "failed",
+      reason: error.detail === "consent_required" ? "consent_required" : "persistence",
+    };
   }
 }

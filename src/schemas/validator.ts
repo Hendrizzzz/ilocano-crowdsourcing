@@ -1,5 +1,14 @@
 import { z } from "zod";
 
+import { CONSENT_NOTICE_VERSION } from "@/lib/validators/consent";
+
+export const consentAgreementSchema = z.strictObject({
+  consentAccepted: z.literal(true),
+  consentVersion: z.literal(CONSENT_NOTICE_VERSION),
+});
+
+export type ConsentAgreement = z.infer<typeof consentAgreementSchema>;
+
 /**
  * Anonymous validator contract.
  *
@@ -116,25 +125,38 @@ export type AnonymousValidatorId = z.infer<typeof anonymousValidatorIdSchema>;
  * unapproved methodology decision. Eligibility stays a configurable, server-side concern of the
  * allocation change.
  */
-export const validatorProfileSchema = z.strictObject({
-  id: anonymousValidatorIdSchema,
-  /** Nullable so a validator may be created before, or without, completing screening. */
-  ilocanoProficiency: ilocanoProficiencySchema.nullable(),
-  createdAt: z
-    .string()
-    .trim()
-    .min(1)
-    .refine((value) => !Number.isNaN(Date.parse(value)), {
-      message: "createdAt must be an ISO 8601 datetime",
-    }),
-  lastActiveAt: z
-    .string()
-    .trim()
-    .min(1)
-    .refine((value) => !Number.isNaN(Date.parse(value)), {
-      message: "lastActiveAt must be an ISO 8601 datetime",
-    }),
-  totalValidations: z.number().int().min(0),
-});
+export const validatorProfileSchema = z
+  .strictObject({
+    id: anonymousValidatorIdSchema,
+    /** Nullable so a validator may be created before, or without, completing screening. */
+    ilocanoProficiency: ilocanoProficiencySchema.nullable(),
+    createdAt: z
+      .string()
+      .trim()
+      .min(1)
+      .refine((value) => !Number.isNaN(Date.parse(value)), {
+        message: "createdAt must be an ISO 8601 datetime",
+      }),
+    lastActiveAt: z
+      .string()
+      .trim()
+      .min(1)
+      .refine((value) => !Number.isNaN(Date.parse(value)), {
+        message: "lastActiveAt must be an ISO 8601 datetime",
+      }),
+    totalValidations: z.number().int().min(0),
+    /** Absent only on attempts created before explicit consent was introduced. */
+    consentVersion: z.string().trim().min(1).nullable().optional(),
+    consentAcceptedAt: z.iso.datetime({ offset: true }).nullable().optional(),
+  })
+  .superRefine((profile, ctx) => {
+    if ((profile.consentVersion != null) !== (profile.consentAcceptedAt != null)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["consentVersion"],
+        message: "A consent receipt requires both its notice version and acceptance timestamp.",
+      });
+    }
+  });
 
 export type ValidatorProfile = z.infer<typeof validatorProfileSchema>;

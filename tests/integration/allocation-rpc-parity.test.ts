@@ -15,42 +15,8 @@ import {
   type TestDatabase,
 } from "./support/pglite";
 
-/**
- * The versioned allocation function, as real PostgreSQL executes it.
- *
- * =================================================================================================
- * WHY THIS FILE EXISTS, AND WHAT EACH HALF PROVES
- * =================================================================================================
- * `allocate_validation_batch_v1` moves the eligibility decision into SQL. That is a second
- * language for the methodology's most load-bearing predicate, and the repository record is
- * explicit that such a predicate drifts invisibly: allocation would quietly stop handing an
- * entry to enough validators, or start retiring one too early, and the research would record
- * the result as diligence either way.
- *
- * So this file proves, against the production migration applied from the production directory:
- *
- *   1. PARITY — the function's grants agree with the TypeScript `isEntryComplete` on every
- *      storable response combination (13 single-response cells plus pooled multi-response
- *      cases). A drift in EITHER direction fails here, because the expected answer is derived
- *      from the TypeScript definition on the test's own fixtures, never from a copy of the SQL.
- *   2. REGRESSION — the §17 behaviors (exclusions, reservations, short batches, categories,
- *      positions, atomicity) hold through the function.
- *   3. CONCURRENCY — simultaneous allocations grant disjoint sets without deadlock.
- *   4. PRIVILEGE — `anon`/`authenticated` cannot execute; `service_role` can.
- *
- * =================================================================================================
- * WHAT THIS FILE DOES NOT PROVE
- * =================================================================================================
- * PGlite runs on a single connection, so concurrent callers are serialized: the disjoint-grant
- * assertions below are worth making and are NOT an atomicity proof. Atomicity rests on the grant
- * being one statement with PK arbitration (asserted structurally against `pg_proc`) plus the
- * documented behavior of `INSERT ... ON CONFLICT` — the same two-legged argument
- * `entry-reservations.test.ts` records. PostgREST argument passing and gateway RLS are
- * unobserved here; the hosted probes cover them after migration.
- */
-
-const MIGRATION = "20261007130000_allocate_validation_batch.sql";
-const FN = "public.allocate_validation_batch_v1";
+const MIGRATION = "20261021120000_consent_and_judgment_only.sql";
+const FN = "public.allocate_validation_batch_v2";
 
 let db: TestDatabase;
 
@@ -67,16 +33,10 @@ beforeEach(async () => {
   await truncateAll(db);
 });
 
-// ------------------------------------------------------------------------------------------------
-// Seeds
-// ------------------------------------------------------------------------------------------------
-
 async function seedEntries(
   entries: ReadonlyArray<{ id: string; category?: string; transitModes?: string }>,
 ): Promise<void> {
   if (entries.length === 0) return;
-  // One column shape always: rows without a pair carry an explicit null rather than a
-  // shorter tuple, because a multi-row VALUES list has a single column list.
   const values = entries
     .map(
       (entry) =>
@@ -94,7 +54,11 @@ async function seedEntries(
 }
 
 async function seedValidator(id: string): Promise<void> {
-  await applySql(db, `insert into public.validators (id) values ('${id}')`, `validator ${id}`);
+  await applySql(
+    db,
+    `insert into public.validators (id, consent_version, consent_accepted_at) values ('${id}', '2026-10-21-v1', '2026-10-21T00:00:00Z')`,
+    `validator ${id}`,
+  );
 }
 
 async function seedBatch(batchId: string, validatorId: string): Promise<void> {
@@ -139,10 +103,9 @@ async function recordResponse(
     db,
     `insert into public.validations
        (id, validator_id, dataset_entry_id, batch_id, evaluation,
-        corrected_instruction, english_translation, filipino_translation)
+        corrected_instruction)
      values ('${id}', '${validatorId}', '${entryId}', '${batch}',
-             '${seed.evaluation}', ${literal(seed.corrected)},
-             ${literal(seed.english)}, ${literal(seed.filipino)})`,
+             '${seed.evaluation}', ${literal(seed.corrected)})`,
     `response ${id}`,
   );
 }
@@ -178,205 +141,43 @@ async function tableCount(table: string): Promise<number> {
   return Number(rows[0]?.n ?? 0);
 }
 
-// ------------------------------------------------------------------------------------------------
-// Parity: every storable single-response shape
-// ------------------------------------------------------------------------------------------------
-
-/**
- * The parity matrix, enumerated by hand rather than generated, so a reviewer can see that the
- * database CHECK constraints — not this file — decide which cells exist. Blanks are absent
- * from the matrix because they are unrepresentable: the not-blank CHECKs refuse them, and a
- * dedicated probe below proves it. The TypeScript side reads the same cell through
- * `isEntryComplete`, the in-force definition, never through a copy of the SQL.
- */
 interface ParityCell {
-  readonly evaluation: string;
-  readonly corrected: string | null;
-  readonly english: string | null;
-  readonly filipino: string | null;
+  evaluation: CoverageResponseShape["evaluation"];
+  corrected: string | null;
 }
-
 const PARITY_CELLS: readonly ParityCell[] = [
-  // correct_natural: no correction allowed, translations optional.
-  { evaluation: "correct_natural", corrected: null, english: null, filipino: null },
-  { evaluation: "correct_natural", corrected: null, english: "Ride the jeep.", filipino: null },
-  { evaluation: "correct_natural", corrected: null, english: null, filipino: "Sumakay ng jeep." },
-  {
-    evaluation: "correct_natural",
-    corrected: null,
-    english: "Ride the jeep.",
-    filipino: "Sumakay ng jeep.",
-  },
-  // correct_unnatural: correction required, translations optional.
-  {
-    evaluation: "correct_unnatural",
-    corrected: "Iti Baguio ti papanan.",
-    english: null,
-    filipino: null,
-  },
-  {
-    evaluation: "correct_unnatural",
-    corrected: "Iti Baguio ti papanan.",
-    english: "Ride the jeep.",
-    filipino: null,
-  },
-  {
-    evaluation: "correct_unnatural",
-    corrected: "Iti Baguio ti papanan.",
-    english: null,
-    filipino: "Sumakay ng jeep.",
-  },
-  {
-    evaluation: "correct_unnatural",
-    corrected: "Iti Baguio ti papanan.",
-    english: "Ride the jeep.",
-    filipino: "Sumakay ng jeep.",
-  },
-  // incorrect: correction required, translations optional.
-  {
-    evaluation: "incorrect",
-    corrected: "Iti Baguio ti papanan.",
-    english: null,
-    filipino: null,
-  },
-  {
-    evaluation: "incorrect",
-    corrected: "Iti Baguio ti papanan.",
-    english: "Ride the jeep.",
-    filipino: null,
-  },
-  {
-    evaluation: "incorrect",
-    corrected: "Iti Baguio ti papanan.",
-    english: null,
-    filipino: "Sumakay ng jeep.",
-  },
-  {
-    evaluation: "incorrect",
-    corrected: "Iti Baguio ti papanan.",
-    english: "Ride the jeep.",
-    filipino: "Sumakay ng jeep.",
-  },
-  // cannot_evaluate: neither correction nor translations.
-  { evaluation: "cannot_evaluate", corrected: null, english: null, filipino: null },
+  { evaluation: "correct_natural", corrected: null },
+  { evaluation: "correct_unnatural", corrected: "Nalinteg." },
+  { evaluation: "incorrect", corrected: "Nalinteg." },
+  { evaluation: "cannot_evaluate", corrected: null },
 ];
-
 function shapeOf(cell: ParityCell): CoverageResponseShape {
-  const shape: {
-    evaluation: CoverageResponseShape["evaluation"];
-    correctedInstruction?: string;
-    englishTranslation?: string;
-    filipinoTranslation?: string;
-  } = { evaluation: cell.evaluation as CoverageResponseShape["evaluation"] };
-  if (cell.corrected !== null) shape.correctedInstruction = cell.corrected;
-  if (cell.english !== null) shape.englishTranslation = cell.english;
-  if (cell.filipino !== null) shape.filipinoTranslation = cell.filipino;
-  return shape;
+  return { evaluation: cell.evaluation, correctedInstruction: cell.corrected };
 }
-
-describe("SQL↔TypeScript completion parity", () => {
-  it("grants exactly the entries the TypeScript definition calls incomplete, over all 13 storable single-response shapes", async () => {
-    // One entry and one validator per cell, so no cell's rows can leak into another's verdict:
-    // the grant contains the cell's entry exactly when the definition calls it incomplete.
-    let index = 0;
-    for (const cell of PARITY_CELLS) {
-      index += 1;
-      const entryId = `PE_${index}`;
-      const recorderId = `VAL_9000${String(index).padStart(4, "0")}`;
-      const askerId = `VAL_8000${String(index).padStart(4, "0")}`;
-      await seedEntries([{ id: entryId }]);
-      await seedValidator(recorderId);
-      await seedValidator(askerId);
-      await recordResponse(recorderId, entryId, cell);
-
-      // The asker never answered the entry, so the grant contains it exactly when the
-      // definition calls it incomplete. (Allocating as the recorder would exclude every
-      // cell through the answered rule and prove nothing about completion.)
-      const granted = await allocate(askerId, `B_PAR_${index}`);
-      const expected = !isEntryComplete([shapeOf(cell)]);
-
+describe("SQL and TypeScript judgment completion parity", () => {
+  it("agrees for every storable single-response cell and pair of cells", async () => {
+    const corpora = [
+      ...PARITY_CELLS.map((cell) => [cell]),
+      ...PARITY_CELLS.flatMap((left) => PARITY_CELLS.map((right) => [left, right])),
+    ];
+    for (const [n, cells] of corpora.entries()) {
+      const id = `PAR_${n}`;
+      await seedEntries([{ id }]);
+      for (const [i, cell] of cells.entries()) {
+        const author = `VAL_${n}_${i}`;
+        await seedValidator(author);
+        await recordResponse(author, id, cell);
+      }
+      const asker = `VAL_ask_${n}`;
+      await seedValidator(asker);
+      const granted = await allocate(asker, `B_ask_${n}`);
       expect(
-        granted.some((row) => row.entry_id === entryId),
-        `cell ${JSON.stringify(cell)}: SQL ${expected ? "should grant" : "should exclude"}`,
-      ).toBe(expected);
+        granted.some((row) => row.entry_id === id),
+        JSON.stringify(cells),
+      ).toBe(!isEntryComplete(cells.map(shapeOf)));
     }
-  });
-
-  it("refuses the shapes neither classifier may ever see, naming the constraint", async () => {
-    await seedEntries([{ id: "PX_1" }, { id: "PX_2" }, { id: "PX_3" }, { id: "PX_4" }]);
-    await seedValidator("VAL_probe");
-    await seedBatch("B_probe", "VAL_probe");
-
-    // A correction on an evaluation that takes none.
-    await expect(
-      recordResponse("VAL_probe", "PX_1", {
-        evaluation: "correct_natural",
-        corrected: "Iti Baguio ti papanan.",
-      }),
-    ).rejects.toThrow(/correction_matches_evaluation/);
-    // Translations on cannot_evaluate.
-    await expect(
-      recordResponse("VAL_probe", "PX_2", {
-        evaluation: "cannot_evaluate",
-        english: "Ride the jeep.",
-      }),
-    ).rejects.toThrow(/no_translation_when_unevaluable/);
-    // A missing required correction.
-    await expect(recordResponse("VAL_probe", "PX_3", { evaluation: "incorrect" })).rejects.toThrow(
-      /correction_matches_evaluation/,
-    );
-    // An unknown evaluation value: unrepresentable, so the SQL value lists cannot silently
-    // misclassify one — it never reaches either classifier.
-    await expect(recordResponse("VAL_probe", "PX_4", { evaluation: "maybe" })).rejects.toThrow(
-      /evaluation_known/,
-    );
-  });
-
-  it("pools pillars across responses from different validators exactly as the definition does", async () => {
-    // Judgment-only + English-only + Filipino-only: no single response completes, the three
-    // together do — excluded.
-    await seedEntries([{ id: "PM_A" }]);
-    for (const [n, seed] of [
-      { evaluation: "incorrect", corrected: "Iti Baguio ti papanan." },
-      { evaluation: "correct_natural", english: "Ride the jeep." },
-      { evaluation: "correct_natural", filipino: "Sumakay ng jeep." },
-    ].entries()) {
-      const validatorId = `VAL_910${n}`;
-      await seedValidator(validatorId);
-      await recordResponse(validatorId, "PM_A", seed);
-    }
-    await seedValidator("VAL_asker");
-    const pooled = await allocate("VAL_asker", "B_PM_A");
-    expect(pooled.some((row) => row.entry_id === "PM_A")).toBe(false);
-
-    // Judgment + English but no Filipino anywhere: eligible.
-    await seedEntries([{ id: "PM_B" }]);
-    for (const [n, seed] of [
-      { evaluation: "incorrect", corrected: "Iti Baguio ti papanan." },
-      { evaluation: "correct_natural", english: "Ride the jeep." },
-    ].entries()) {
-      const validatorId = `VAL_920${n}`;
-      await seedValidator(validatorId);
-      await recordResponse(validatorId, "PM_B", seed);
-    }
-    const partial = await allocate("VAL_asker", "B_PM_B");
-    expect(partial.some((row) => row.entry_id === "PM_B")).toBe(true);
-
-    // Three cannot_evaluate rows: three rows, zero pillars — eligible.
-    await seedEntries([{ id: "PM_C" }]);
-    for (let n = 0; n < 3; n += 1) {
-      const validatorId = `VAL_930${n}`;
-      await seedValidator(validatorId);
-      await recordResponse(validatorId, "PM_C", { evaluation: "cannot_evaluate" });
-    }
-    const abstained = await allocate("VAL_asker", "B_PM_C");
-    expect(abstained.some((row) => row.entry_id === "PM_C")).toBe(true);
   });
 });
-
-// ------------------------------------------------------------------------------------------------
-// Regression (§17 behaviors through the function)
-// ------------------------------------------------------------------------------------------------
 
 const SIX_CATEGORIES = [
   { id: "D_1", category: "destination_only" },
@@ -483,8 +284,6 @@ describe("allocation through the versioned function", () => {
       "expire the lease",
     );
     const admitted = await allocate("VAL_waiter", "B_admitted", 10);
-    // Only X_1 returns: X_2 was granted to this same attempt by the first call, so it is now
-    // excluded as an assigned remainder — expiry and assignment compose rather than conflict.
     expect(admitted.map((row) => row.entry_id).sort()).toEqual(["X_1"]);
   });
 
@@ -514,15 +313,11 @@ describe("allocation through the versioned function", () => {
     await recordResponse("VAL_full", "Z_1", {
       evaluation: "incorrect",
       corrected: "Iti Baguio ti papanan.",
-      english: "Ride the jeep.",
-      filipino: "Sumakay ng jeep.",
     });
 
     const granted = await allocate("VAL_full", "B_empty", 10);
 
     expect(granted).toEqual([]);
-    // Only the seed batch the fixture's own responses were filed against exists: the
-    // exhausted call persisted no batch row, no entry rows, and no reservations.
     const batches = await query<{ id: string }>(db, `select id from public.validation_batches`);
     expect(batches.map((row) => row.id)).toEqual(["B_VAL_full"]);
     expect(await tableCount("public.batch_entries")).toBe(0);
@@ -541,9 +336,6 @@ describe("allocation through the versioned function", () => {
   });
 
   it("rolls everything back when the batch id collides, leaving the first grant intact", async () => {
-    // Four eligible entries: the first call grants two, and the second call — same batch id —
-    // grants the other two before the batch insert collides on the primary key. The whole
-    // second call rolls back, so its reservations vanish with it.
     await seedEntries([{ id: "K_1" }, { id: "K_2" }, { id: "K_3" }, { id: "K_4" }]);
     await seedValidator("VAL_double");
 
@@ -568,15 +360,6 @@ describe("allocation through the versioned function", () => {
 
 describe("randomization across calls", () => {
   it("spreads grants across the pool rather than serving a fixed set", async () => {
-    // Probabilistic by nature, and bounded so the flake risk is negligible rather than merely
-    // small: with 30 eligible entries and 6 draws of 10, a uniform random order covers ~27
-    // distinct entries, while a fixed deterministic order (e.g. always-lowest-ids) covers
-    // exactly 10 every run. The threshold sits between those worlds: reaching it by chance
-    // under a fixed order is impossible (the same 10 recur), and missing it under uniform
-    // randomness needs 16+ entries to dodge 60 draws, which is vanishingly unlikely — and, if
-    // it ever happens, re-running distinguishes a flake from a defect the way no assertion
-    // wording can. The mechanism itself is pinned structurally below (`ORDER BY random()` in
-    // the deployed body, no id ordering), so this test is the behavior half, not the whole.
     const ids = Array.from({ length: 30 }, (_, n) => `W_${n + 1}`);
     await seedEntries(ids.map((id) => ({ id })));
 
@@ -587,9 +370,6 @@ describe("randomization across calls", () => {
       const granted = await allocate(validatorId, `B_dist${n}`, 10);
       expect(granted).toHaveLength(10);
       for (const row of granted) covered.add(row.entry_id);
-      // Reservations would otherwise accumulate across iterations and starve the later ones:
-      // expiry is time comparison, so backdate every lease and the next draw sees the pool
-      // as unreserved again. Other validators' BATCHES exclude nothing by themselves.
       await applySql(
         db,
         `update public.entry_reservations set expires_at = now() - interval '1 second'`,
@@ -601,17 +381,10 @@ describe("randomization across calls", () => {
   });
 
   it("orders by randomness in the deployed body, never by entry id", async () => {
-    // The structural half of the distribution guarantee: read from the catalogue, never from
-    // the migration file, so it describes the function that actually exists. Comments are
-    // stripped first (both syntaxes), because a bare-substring anchor is satisfied by a
-    // comment quoting the statement — and the body under test is full of comments explaining
-    // exactly this choice. An `ORDER BY` over the entry id (or any id-ordered draw) would
-    // serve a fixed set every call, and the behavioral test above is what would catch it in
-    // the grants.
     const rows = await query<{ prosrc: string }>(
       db,
       `select p.prosrc as prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-        where n.nspname = 'public' and p.proname = 'allocate_validation_batch_v1'`,
+        where n.nspname = 'public' and p.proname = 'allocate_validation_batch_v2'`,
     );
     const code = (rows[0]?.prosrc ?? "")
       .replace(/\/\*[\s\S]*?\*\//g, " ")
@@ -640,7 +413,6 @@ describe("simultaneous allocations", () => {
     const idsB = grantedB.map((row) => row.entry_id);
     const overlap = idsA.filter((id) => idsB.includes(id));
     expect(overlap).toEqual([]);
-    // Every eligible entry went to exactly one of the two attempts: nothing lost, nothing doubled.
     expect([...idsA, ...idsB].sort()).toEqual(ids.sort());
   });
 
@@ -679,12 +451,7 @@ describe("the function's privilege posture", () => {
   });
 
   it("detects a grant that should not exist, then removes it again", async () => {
-    // The permanent can-fire control: in this harness the grants never existed (no Supabase
-    // defaults), so the end-state assertions above could pass while observing nothing. Grant,
-    // observe true, revoke, observe false again — proving the privilege reads see reality.
-    // Self-contained: grants live outside truncateAll's reach, so the cleanup is part of the
-    // test rather than left to the next file.
-    const target = "public.allocate_validation_batch_v1(text, text, integer, integer, timestamptz)";
+    const target = "public.allocate_validation_batch_v2(text, text, integer, integer, timestamptz)";
     await applySql(db, `grant execute on function ${target} to anon`, "grant to anon");
     const held = await query<{ held: boolean }>(
       db,
@@ -712,15 +479,10 @@ describe("the function's privilege posture", () => {
       db,
       `select p.prosecdef as secdef, p.proconfig as proconfig, p.proargnames as argnames
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-        where n.nspname = 'public' and p.proname = 'allocate_validation_batch_v1'`,
+        where n.nspname = 'public' and p.proname = 'allocate_validation_batch_v2'`,
     );
-    // `prosecdef` is true for SECURITY DEFINER; this function must NOT be one.
     expect(procs[0]?.secdef).toBe(false);
-    // `SET search_path = ''` is stored verbatim as `search_path=""`: the exact element, not a
-    // prefix, because a search_path of `"$user", public` would also contain the prefix.
     expect(procs[0]?.proconfig ?? []).toEqual(['search_path=""']);
-    // IN and OUT names together: the OUT pair is what the repository reads, so a rename
-    // on either side fails here rather than as a null column in production.
     expect(procs[0]?.argnames).toEqual([
       "p_validator_id",
       "p_batch_id",
@@ -730,19 +492,16 @@ describe("the function's privilege posture", () => {
       "entry_id",
       "entry_position",
     ]);
-
-    // And the privilege itself, read from the catalogue rather than inferred from a call:
-    // neither unprivileged role holds EXECUTE, service_role does.
     for (const role of ["anon", "authenticated"]) {
       const held = await query<{ held: boolean }>(
         db,
-        `select has_function_privilege('${role}', 'public.allocate_validation_batch_v1(text, text, integer, integer, timestamptz)', 'EXECUTE') as held`,
+        `select has_function_privilege('${role}', 'public.allocate_validation_batch_v2(text, text, integer, integer, timestamptz)', 'EXECUTE') as held`,
       );
       expect(held[0]?.held, `${role} holds EXECUTE`).toBe(false);
     }
     const serviceHeld = await query<{ held: boolean }>(
       db,
-      `select has_function_privilege('service_role', 'public.allocate_validation_batch_v1(text, text, integer, integer, timestamptz)', 'EXECUTE') as held`,
+      `select has_function_privilege('service_role', 'public.allocate_validation_batch_v2(text, text, integer, integer, timestamptz)', 'EXECUTE') as held`,
     );
     expect(serviceHeld[0]?.held).toBe(true);
   });
@@ -752,7 +511,8 @@ describe("the migration's own preconditions", () => {
   it("names the missing relations when applied to a database that cannot serve it", async () => {
     const bare = await createTestDatabase();
     try {
-      await expect(applyMigrationByName(bare, MIGRATION)).rejects.toThrow(/dataset_entries/);
+      // The historical-correction preflight reads validations before any schema mutation.
+      await expect(applyMigrationByName(bare, MIGRATION)).rejects.toThrow(/public\.validations/);
     } finally {
       await closeTestDatabase(bare);
     }
