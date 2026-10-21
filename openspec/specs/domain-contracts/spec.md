@@ -1,10 +1,8 @@
 # domain-contracts Specification
 
 ## Purpose
-Defines the shared, category-agnostic domain vocabulary and validation contracts for the
-platform — dataset entries, anonymous validator identity, Ilocano proficiency, the four
-validation evaluations, conditional corrections, optional translations, and batch requests —
-together with the pure integrity rules that the user interface and the server both obey.
+
+Defines the shared, category-agnostic vocabulary for dataset entries, anonymous attempts, Ilocano proficiency, judgments, conditional corrections, and batch requests, with integrity rules used by presentation, server services, and research consumers.
 
 ## Requirements
 
@@ -79,6 +77,7 @@ Transit mode SHALL be a shared explicit domain: `null`, one of `walking`, `jeepn
 - **WHEN** a record is supplied with an absent or `null` transit mode
 - **THEN** validation succeeds and the entry represents "no transit mode" rather than
   rejecting the record
+
 ### Requirement: Source dataset is not mutated by validation
 
 Submitting a correction SHALL NOT alter the imported synthetic instruction. A correction is
@@ -117,126 +116,6 @@ proficiency-derived score anywhere in the public experience.
 - **WHEN** a validator profile is produced from a screening answer
 - **THEN** the profile contains no numeric score, rank, weight, or eligibility flag derived
   from proficiency
-
-### Requirement: Evaluation, correction, and translation-choice integrity rules
-
-A validation response SHALL consist of an evaluation, an optional corrected Ilocano sentence, an
-optional English translation, and an optional Filipino translation. Which translations are
-supplied SHALL be the validator's per-response choice — English, Filipino, both, or neither —
-rather than determined by the evaluation. The following rules SHALL be enforced by shared, pure
-domain logic that the user interface and the server both apply:
-
-1. The allowed evaluations are exactly `correct_natural`, `correct_unnatural`, `incorrect`,
-   and `cannot_evaluate`.
-2. `correct_unnatural` and `incorrect` SHALL require a non-empty corrected Ilocano sentence.
-3. `correct_natural` SHALL NOT carry a correction, and the original synthetic Ilocano instruction
-   SHALL be the validated Ilocano sentence for that response.
-4. `cannot_evaluate` SHALL NOT carry a correction, an English translation, or a Filipino
-   translation, and SHALL NOT be offered a language choice.
-5. Every translation a validator supplies SHALL be non-empty. A whitespace-only value is not a
-   translation: it SHALL be refused, never stored as an empty translation, and never counted as
-   covering its language.
-6. A response SHALL NOT carry a translation-language discriminator. The languages are named by the
-   fields that hold them, so a request naming an unsupported language is structurally
-   unrepresentable rather than rejected at runtime.
-7. Where a correction is present, each supplied translation SHALL be understood as a translation
-   of the **corrected** sentence. A response is not required to state this, and no supplied
-   translation SHALL be rejected merely for differing from the pre-correction wording.
-8. Any other value outside the four allowed evaluations SHALL be rejected.
-
-#### Scenario: Unnatural rating without a correction is rejected
-
-- **WHEN** a response with evaluation `correct_unnatural` and no corrected sentence is
-  submitted
-- **THEN** validation fails and identifies the missing correction
-
-#### Scenario: Incorrect rating requires a correction
-
-- **WHEN** a response with evaluation `incorrect` and a whitespace-only corrected sentence is
-  submitted
-- **THEN** validation fails and identifies the correction as invalid
-
-#### Scenario: Cannot-evaluate skips correction and both translations
-
-- **WHEN** a response with evaluation `cannot_evaluate` is submitted with a corrected sentence, an
-  English translation, or a Filipino translation
-- **THEN** validation fails and identifies the offending field, and the same evaluation with none
-  of the three is accepted
-
-#### Scenario: An evaluable response with a single chosen translation is accepted
-
-- **WHEN** a response for evaluation `correct_natural` is submitted with a non-empty English
-  translation and no Filipino translation, the validator having chosen English only
-- **THEN** validation succeeds, and the response covers English for its entry
-
-#### Scenario: An evaluable response with neither translation is accepted
-
-- **WHEN** a response for evaluation `correct_natural` is submitted with no translations, the
-  validator having chosen skip
-- **THEN** validation succeeds, and the response contributes its judgment without covering
-  either language
-
-#### Scenario: A blank translation is rejected
-
-- **WHEN** a response supplies a whitespace-only English translation or a whitespace-only Filipino
-  translation
-- **THEN** validation fails and identifies that translation as refused, because a present-but-blank
-  value is not a translation
-
-#### Scenario: A correction is never accepted where none is allowed
-
-- **WHEN** a response with evaluation `correct_natural` is submitted with a corrected sentence
-- **THEN** validation fails and identifies the correction as not accepted for that evaluation
-
-#### Scenario: An incorrect rating with a correction and chosen translations is accepted
-
-- **WHEN** a response supplies evaluation `incorrect`, a non-empty corrected sentence, and
-  whatever translations its language choice supplies, each non-empty
-- **THEN** validation succeeds
-
-#### Scenario: An unrecognized evaluation is rejected
-
-- **WHEN** a response supplies an evaluation value that is not one of the four allowed values
-- **THEN** validation fails and identifies the evaluation as invalid
-
-### Requirement: Pooled entry coverage is defined once and used everywhere
-
-The platform SHALL define entry coverage over an entry's stored responses as three pooled facts:
-whether at least one response is a **valid judgment** (an evaluable evaluation with any required
-Ilocano correction present), whether at least one response carries a **covering English
-translation** (non-blank), and whether at least one response carries a **covering Filipino
-translation** (non-blank). A response whose evaluation is `cannot_evaluate` SHALL contribute
-nothing toward any of the three.
-
-This definition SHALL be expressed once, as pure functions over the domain response types, and
-SHALL be the only definition used by allocation, coverage reporting, and export. The raw count of
-stored validation rows SHALL NOT be used as a proxy for coverage.
-
-Whether pooled coverage completes an entry is answered by `entry-completion` rather than here.
-Distinctness is still enforced structurally, by the uniqueness constraint over
-`(validator_id, dataset_entry_id)`; it is a property of the attempt, not of coverage.
-
-#### Scenario: A valid judgment without translations contributes judgment only
-
-- **WHEN** a response has an evaluable evaluation with any required correction and no translations
-- **THEN** it counts as a valid judgment for its entry and covers neither language
-
-#### Scenario: A cannot-evaluate response contributes nothing
-
-- **WHEN** a response has evaluation `cannot_evaluate` with no correction and no translations
-- **THEN** it contributes no judgment and no language coverage
-
-#### Scenario: Three raw responses are not coverage of three pillars
-
-- **WHEN** an entry has three stored responses of which one is a valid judgment, one carries a
-  covering English translation, and one carries a covering Filipino translation
-- **THEN** the entry's pooled coverage holds all three pillars, however the rows are counted
-
-#### Scenario: Coverage is not the raw row count
-
-- **WHEN** coverage for an entry is computed
-- **THEN** it is computed from valid judgments and covering translations, and a raw row count is
-  never substituted for it, and no figure derived from it decides whether the entry is complete
 
 ### Requirement: Validator must not validate the same entry twice
 
@@ -310,3 +189,27 @@ number, address, or social-media account.
 - **WHEN** an anonymous validator identifier is generated
 - **THEN** it is an opaque token derived from cryptographic randomness and contains no
   personally meaningful component
+
+### Requirement: Responses contain judgments and conditional Ilocano corrections only
+
+The accepted response SHALL contain one of the existing four evaluation values. Correct-but-unnatural and incorrect SHALL require a non-blank Ilocano correction; correct-and-natural and cannot-evaluate SHALL reject corrections. Research translation fields or language-choice fields SHALL be rejected as unknown input. A response SHALL retain its attribution, server timestamps, and identity guarantees. Corrections SHALL never mutate the dataset entry.
+
+#### Scenario: A valid judgment needs no translation
+- **WHEN** an evaluable response contains its required correction if any
+- **THEN** it passes the response contract without any language choice or translation
+
+#### Scenario: Translation keys are refused
+- **WHEN** a submitted response contains either former research translation key
+- **THEN** strict input parsing refuses it before persistence
+
+### Requirement: Judgment coverage is defined once and used everywhere
+
+A response SHALL contribute toward collection completion exactly when it contains an evaluable evaluation and any required non-blank correction. Cannot-evaluate SHALL contribute nothing. Pure shared domain predicates SHALL determine contribution and entry completion; allocation, dashboard, review reasons, and exports SHALL agree for the same stored corpus. SQL allocation SHALL be verified against the domain rule.
+
+#### Scenario: A missing correction contributes nothing
+- **WHEN** a response has an incorrect evaluation but no non-blank correction
+- **THEN** it contributes no valid judgment
+
+#### Scenario: All consumers agree
+- **WHEN** the same corpus is classified by allocation, dashboard, and export
+- **THEN** their complete-entry sets agree without substituting raw response counts

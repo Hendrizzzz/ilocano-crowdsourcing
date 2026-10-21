@@ -11,7 +11,7 @@ the choice is recorded, and how an exhausted pool is reported.
 
 The platform SHALL determine a validator's batch entries on the server. Eligibility SHALL be derived
 from each candidate entry's **completeness**, as defined by `entry-completion`: an entry is
-eligible while its stored responses do not yet collectively cover the package. The raw count of
+eligible while its stored responses do not yet contain a valid judgment. The raw count of
 stored validation rows SHALL NOT be used as a proxy for that determination, and no per-response
 count behind an entry SHALL decide eligibility. A client SHALL NOT supply the
 entry list, the per-entry coverage, the ordering, or the effective batch size; any such value
@@ -24,9 +24,9 @@ nowhere else.
 
 The eligibility computation SHALL run inside the database in a versioned allocation function,
 so the ordinary allocation path transfers neither the 4,800-entry pool nor the pool's response
-rows to the application server. The pooled-completeness pillars SHALL exist in exactly one SQL
+rows to the application server. The judgment-only completeness conditions SHALL exist in exactly one SQL
 place inside that function, and SHALL be proven equal to the TypeScript definition by
-exhaustive parity tests over every evaluation/correction/translation combination, single- and
+exhaustive parity tests over every evaluation/correction combination, single- and
 multi-response: a fast allocator that classifies any entry differently is a failed allocator.
 
 There SHALL be no coverage target, no independent-validation target, and no such setting in the
@@ -77,13 +77,12 @@ later entries are reached.
 
 #### Scenario: An entry whose responses contribute no coverage stays in the pool
 
-- **WHEN** an entry has three stored responses and none of them contributes a valid judgment or
-  a covering translation
+- **WHEN** an entry has three stored responses and none of them contributes a valid judgment
 - **THEN** the entry remains eligible for allocation, and it is not treated as covered
 
 #### Scenario: Pooled coverage retires the entry from allocation
 
-- **WHEN** an entry's stored responses collectively cover the package
+- **WHEN** an entry's stored responses contain a valid judgment
 - **THEN** the entry is complete and normal allocation does not offer it again
 
 #### Scenario: Further responses do not bring a retired entry back
@@ -228,6 +227,7 @@ retained, because that part was doing real work independently of the superseded 
 
 - **WHEN** fewer eligible entries remain than the requested batch size
 - **THEN** the batch contains all of the remaining eligible entries and no others
+
 ### Requirement: A completed allocation is recorded as a batch with a server-derived order
 
 A successful allocation SHALL persist a batch belonging to the requesting validator, and SHALL
@@ -400,4 +400,3 @@ reads.
 - **WHEN** allocation reads a pool larger than one PostgREST response
 - **THEN** every active entry is considered exactly once, or the read refuses loudly
   rather than serving a short pool
-

@@ -38,3 +38,17 @@ verification are recorded in `docs/CONSENT-MIGRATION.md` after execution.
 Final local PostgreSQL run: 19 files / 313 tests passed. Production build completed
 with all 12 pages generated. The final CI run and hosted rollout are separate
 external checks and will be recorded with their actual outcomes.
+
+Apply CI run `39636210738` passed with the same 113/1814 unit, 12/155 DOM,
+19/313 PostgreSQL counts and production compilation. Apply PR #237 merged as
+`a07cf51`; hosted migration, preservation comparison, live privilege/refusal
+checks, production deployment and exact permission restoration passed. See the
+runbook execution record. A rollback-only hosted probe also verified successful
+receipt, allocation, persistence and idempotent retry.
+
+Sync review found obsolete bilingual copy obligations outside the original
+retirement blocks. The interface, finished-card and recovery-offer deltas now
+explicitly retire them while keeping English copy guards, neutral controls,
+checkpoint behavior and the configured five-entry batch. Four obsolete Purpose
+paragraphs were reconciled directly with the approved methodology. Historical
+supersession notes and archived files remain unchanged.

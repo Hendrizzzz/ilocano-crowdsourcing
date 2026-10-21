@@ -22,8 +22,7 @@ entries is the single source of that truth. Storing a `status` on the batch woul
 authority that can disagree with the entries, and this change deliberately declines to add one.
 
 The finished card SHALL use the current owner-approved minimal copy: a heading stating the batch
-is finished and an invitation to answer another batch ("Would you like to answer another batch?"
-with the Filipino equivalent). It SHALL NOT show batch or lifetime numeric figures, explanatory
+is finished and an invitation to answer another batch ("Would you like to answer another batch?"). It SHALL NOT show batch or lifetime numeric figures, explanatory
 paragraphs, progress statistics, or save/sync counters. Owner-removed content stays removed; no
 removed copy is restored merely because an older test expects it.
 
@@ -220,27 +219,3 @@ particular must never be shown back as though it were feedback or a judgement.
 
 - **WHEN** a validator is shown the finished presentation
 - **THEN** no stored identifier and no self-reported proficiency answer appear anywhere on it
-
-### Requirement: The finished presentation is localized in both interface languages
-
-The finished presentation's text and the labels of both its controls SHALL exist in **both** interface
-languages. The requirement that localization cover the continue and finish controls is already in
-force; this change supplies what it asks for and revises the existing finished-screen text, which
-currently states that asking for another batch is not part of the study.
-
-Revising that text SHALL NOT state or imply that a validator's contribution depends on how many
-batches they complete, and the localized versions SHALL carry the same meaning rather than one being a
-looser or shorter rendering of the other.
-
-#### Scenario: Both controls are present in both language catalogs
-
-- **WHEN** the interface is switched to either supported language and the finished presentation is
-  rendered
-- **THEN** the completion text, the continue control, and the finish control are each present and
-  readable
-
-#### Scenario: The stale claim that continuing is unavailable is removed
-
-- **WHEN** the finished presentation is rendered
-- **THEN** no text tells the validator that asking for another batch is unavailable, in either
-  language

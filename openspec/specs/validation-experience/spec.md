@@ -1,9 +1,7 @@
 # validation-experience Specification
 ## Purpose
 
-Defines the participant-facing per-entry validation flow: how a validator works through an allocated
-batch one entry at a time, how their evaluation, conditional correction, and two required research
-translations are collected, and when each completed response is persisted.
+Defines the participant-facing flow through an allocated batch one entry at a time, including neutral judgments, conditional Ilocano corrections, and prompt response persistence.
 
 ## Requirements
 
@@ -13,6 +11,8 @@ For the presented entry the session SHALL offer **all four** approved evaluation
 natural*, *correct but sounds unnatural*, *incorrect*, and *cannot confidently evaluate* — through the
 same visually neutral control, and SHALL NOT favour any one of them through wording, order, position,
 emphasis, or default selection.
+
+All four choices SHALL show their labels only, with no explanatory subtext beneath them.
 
 No choice SHALL be pre-selected, and the set SHALL NOT be presented with one option visually promoted as
 the expected or recommended answer.
@@ -71,52 +71,6 @@ Entry transitions never present a real control in a disabled state: during the t
 
 - **WHEN** a new entry requiring a correction is revealed after its transition skeleton
 - **THEN** the correction input is enabled at once like the other controls, and its offer/require rule is unchanged
-
-### Requirement: Each evaluable response offers a translation language choice
-
-For every evaluable evaluation the session SHALL offer a translation choice — English, Filipino,
-both, or skip — for translations of the **validated** Ilocano sentence: the correction where one
-was required, and the original sentence where none was. Any translation the validator supplies
-SHALL be non-blank before the response can be completed; a blank value is refused, never stored
-as an empty translation.
-
-The session SHALL NOT require any translation. Skipping carries no penalty, implies no judgment
-about the validator, and SHALL NOT be presented as a lesser contribution.
-
-For *cannot confidently evaluate* the session SHALL offer **neither** translation input and no
-language choice, and a response carrying either SHALL NOT be accepted as though the evaluation
-were translatable.
-
-#### Scenario: A validator translates into one language only
-
-- **WHEN** a validator has chosen *correct and natural* and then chooses English only
-- **THEN** a single English translation input is offered, it is required to be non-blank, and
-  the response completes with no Filipino translation
-
-#### Scenario: A validator translates into both languages
-
-- **WHEN** a validator chooses both languages
-- **THEN** both inputs are offered and both are required to be non-blank before the response
-  can be completed
-
-#### Scenario: A validator skips translation without penalty
-
-- **WHEN** a validator chooses skip after an evaluable evaluation (and any required correction)
-- **THEN** the response completes with neither translation, and no control suggests the
-  contribution counts for less
-
-#### Scenario: The translations describe the validated sentence, not the pre-correction wording
-
-- **WHEN** a validator has chosen *incorrect*, supplied a corrected Ilocano sentence, and chosen
-  a language
-- **THEN** each supplied translation is of the corrected Ilocano sentence, not of the original
-  wording
-
-#### Scenario: A cannot-confidently-evaluate choice offers no translation input
-
-- **WHEN** a validator chooses *cannot confidently evaluate*
-- **THEN** neither an English translation input nor a Filipino translation input is offered, and
-  no language choice is presented
 
 ### Requirement: A completed entry is persisted immediately and the session advances
 
@@ -306,7 +260,7 @@ completed SHALL NOT be presented again for validation within the same batch.
 ### Requirement: An invalid response is prevented before a request is made
 
 The session SHALL prevent a response from being sent while it is invalid — missing an evaluation,
-missing a required correction, or missing either required research translation — and SHALL state which
+or missing a required correction — and SHALL state which
 input is required.
 
 This prevention SHALL NOT be treated as the enforcement of the rule. The server SHALL remain
@@ -485,14 +439,14 @@ progress does not remove internal correctness or accounting.
 
 ### Requirement: Each presented entry begins with a fresh validation form
 
-When the session presents a dataset entry for validation, its form SHALL hold no state from any previously answered entry: no evaluation selected, no correction text, no English or Filipino translation text, the translation choice at its default, no field errors, and no pending submission. Advancing after a successful submit, arriving at an entry by position, or returning to an unanswered entry SHALL all present the same empty form. The reset SHALL clear the submitted payload as well as the visible inputs — hiding stale values while keeping them submittable is not a reset.
+When the session presents a dataset entry for validation, its form SHALL hold no state from any previously answered entry: no evaluation selected, no correction text, no field errors, and no pending submission. Advancing after a successful submit, arriving at an entry by position, or returning to an unanswered entry SHALL all present the same empty form. The reset SHALL clear the submitted payload as well as the visible inputs — hiding stale values while keeping them submittable is not a reset.
 
 The participant's attempt/session identity and internal batch accounting SHALL NOT be cleared by the reset; only per-entry form state is entry-scoped. (Visible progress was removed by this change, so there is no progress display for the reset to preserve; the internal completed count is unchanged.)
 
 #### Scenario: Submitting entry 1 leaves entry 2 empty
 
 - **WHEN** a validator fills entry 1 completely, submits it successfully, and entry 2 renders
-- **THEN** no evaluation is selected, every text input is empty, the translation choice is unmade, no error is shown, and submitting immediately is refused as an incomplete response rather than sending entry 1's answer again
+- **THEN** no evaluation is selected, every text input is empty, no error is shown, and submitting immediately is refused as an incomplete response rather than sending entry 1's answer again
 
 #### Scenario: Errors do not survive an advance
 
@@ -503,3 +457,11 @@ The participant's attempt/session identity and internal batch accounting SHALL N
 
 - **WHEN** the form resets for a new entry
 - **THEN** the attempt identifier, the batch, and the completed count are unchanged, and only entry-scoped state is cleared
+
+### Requirement: The validating heading has no supporting paragraph
+
+The validating page, start shell, loading skeleton, and active session SHALL omit the paragraph “One Ilocano navigation sentence at a time. Your judgment, any correction, and your translations are saved as you go.” There SHALL be no replacement subtitle or reserved blank subtitle space. Form guidance required for correcting an answer and actionable persistence errors SHALL remain available.
+
+#### Scenario: The real and loading shells agree
+- **WHEN** the validation shell is loading or presenting an entry
+- **THEN** the Validating heading is shown without the removed paragraph or a paragraph-shaped placeholder

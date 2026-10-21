@@ -7,14 +7,13 @@ protected researcher area, using exactly the figures the thesis team approved.
 
 ## Requirements
 
-
 ### Requirement: Protected overview shows the approved figures
 
 The protected researcher area SHALL show an overview with exactly the figures the thesis team
 approved: total dataset entries, entries complete, entries incomplete, overall completion percentage,
 total qualifying validations, total stored responses, cannot-evaluate responses, enrolled attempts,
 attempts with responses, zero-response attempts, evaluation distribution, proficiency breakdown,
-entries requiring researcher review, entries holding more than one qualifying package, and
+entries requiring researcher review, entries holding more than one valid judgment, and
 late-arrival responses. The overview SHALL NOT
 show placeholder figures: a number on the dashboard is a measurement over stored research data.
 
@@ -22,7 +21,7 @@ The interim list this requirement previously specified — totals, the partition
 the retained breakdowns without first-class abstention, raw, overlap, or lateness figures — is
 replaced by the list above. An entry with one qualifying validation and an entry with forty are
 still both complete and the platform still ranks neither; the new figures count responses and
-packages, never levels of completeness for one entry.
+judgments, never levels of completeness for one entry.
 
 `attempts with responses` is the renamed `totalValidators`: distinct attempt identifiers holding
 at least one stored response, identical value, clearer name. `enrolled attempts` counts every
@@ -104,14 +103,15 @@ no response may simply have left before answering.
 
 - **WHEN** the overview renders these figures
 - **THEN** the copy uses attempt terminology and makes no claim about distinct humans
+
 ### Requirement: Overlap and late arrivals are reported as diagnostics, not errors
 
-The overview SHALL report the number of entries holding more than one qualifying package, and the
-number of responses recorded after their entry's first qualifying response, each with the entry
-identifiers behind it. An extra package is overlap from distinct attempts — the uniqueness
-constraint makes same-attempt duplication impossible, so every extra package is a different
+The overview SHALL report the number of entries holding more than one valid judgment, and the
+number of responses recorded after their entry's first valid judgment, each with the entry
+identifiers behind it. An extra judgment is overlap from distinct attempts — the uniqueness
+constraint makes same-attempt duplication impossible, so every extra judgment is a different
 attempt's work. A late arrival is a response whose server-minted `createdAt` is after its entry's
-first qualifying response — evidence of concurrent validation races, not of a fault.
+first valid judgment — evidence of concurrent validation races, not of a fault.
 
 Neither figure SHALL be presented as an error, a violation, or a quality score. Both SHALL be
 computed by pure functions over stored rows, and both SHALL be zero — not absent — over a corpus
@@ -119,119 +119,21 @@ with no overlap or no late arrivals.
 
 #### Scenario: Overlap names the entries holding extra packages
 
-- **WHEN** an entry holds two qualifying packages from two attempts and the overview is shown
+- **WHEN** an entry holds two valid judgments from two attempts and the overview is shown
 - **THEN** the overlap figure counts that entry once, and the entry is identified, and the entry
   is still reported complete rather than demoted
 
 #### Scenario: Late arrivals are ordered by the server clock, not the client
 
-- **WHEN** a response is stored after its entry already held a qualifying response
+- **WHEN** a response is stored after its entry already held a valid judgment
 - **THEN** it counts as late exactly when its server-minted `createdAt` is after the entry's
-  first qualifying response, regardless of when any client claims to have acted
+  first valid judgment, regardless of when any client claims to have acted
 
 #### Scenario: No overlap means zero, not an empty state that hides the figure
 
-- **WHEN** no entry holds more than one qualifying package
+- **WHEN** no entry holds more than one valid judgment
 - **THEN** the overlap figure reads zero and still names no entry, rather than the figure being
   withheld
-
-### Requirement: Coverage figures are computed from pooled coverage
-
-Every completion figure SHALL be computed from pooled entry coverage as defined by the shared
-domain rule and combined by the rule in `entry-completion`, never from raw row counts. An entry
-SHALL be counted complete when its stored responses collectively cover the package, and SHALL be
-counted incomplete otherwise, however many responses it holds.
-
-Overall completion percentage SHALL be the share of dataset entries that are complete out of all
-dataset entries. A `cannot_evaluate` response SHALL contribute zero toward completeness, and so
-SHALL any response that contributes no judgment and no covering translation.
-
-#### Scenario: Raw rows do not inflate coverage
-
-- **WHEN** an entry holds many stored responses of which none contributes coverage
-- **THEN** the entry is counted incomplete, and the overall percentage excludes it from the
-  numerator, and the count of rows has no part in the determination
-
-#### Scenario: Pooled coverage across responses makes the entry complete
-
-- **WHEN** an entry holds stored responses that collectively cover the package
-- **THEN** the entry is counted complete, and the non-contributing responses do not make it less
-  complete
-
-#### Scenario: Coverage percentage has a stated denominator
-
-- **WHEN** the overall completion percentage is shown
-- **THEN** it equals complete entries divided by total dataset entries
-
-#### Scenario: Evaluation distribution counts responses, proficiency breakdown counts validators
-
-- **WHEN** the distribution and breakdown are shown
-- **THEN** the evaluation distribution counts stored responses by evaluation value, and the
-  proficiency breakdown counts validators by self-reported proficiency, and neither is derived
-  from the other
-
-### Requirement: Entries are flagged for researcher review by disagreement among valid judgments
-
-An entry SHALL be flagged as requiring researcher review when the entry's valid judgments do not
-all give the same evaluation, or when more than one distinct corrected Ilocano version was
-submitted among the responses. Differences in English or Filipino wording alone SHALL NEVER flag
-an entry, because multiple natural translations may be valid. The flag SHALL be computed from
-stored responses by a pure rule, not by majority vote and not by collapsing corrections or
-translations.
-
-#### Scenario: Evaluation disagreement flags the entry
-
-- **WHEN** the valid judgments for an entry carry different evaluation values
-- **THEN** the entry is flagged as requiring researcher review
-
-#### Scenario: Multiple distinct corrections flag the entry
-
-- **WHEN** the responses for an entry submit more than one distinct corrected Ilocano version
-- **THEN** the entry is flagged as requiring researcher review, even when all evaluations agree
-
-#### Scenario: Translation wording alone never flags
-
-- **WHEN** the entry's valid judgments agree on evaluation and correction (or need no correction)
-  but differ in English or Filipino wording
-- **THEN** the entry is not flagged on that account
-
-#### Scenario: Agreement without correction does not flag
-
-- **WHEN** all valid judgments agree on evaluation and no correction was required
-- **THEN** the entry is not flagged
-
-### Requirement: Each entry can be inspected in full
-
-For each dataset entry, a researcher SHALL be able to inspect the original Ilocano instruction,
-origin, destination, transit mode, and every stored response with the validator's proficiency,
-evaluation, correction, English translation, Filipino translation, and whether the response
-qualifies toward coverage. A Double Transit Mode pair SHALL render as both modes (for example `jeepney + walking`), never as `[object Object]` and never as one mode. Corrections and translations SHALL be shown per validator, side by
-side, and SHALL NOT be merged, voted, or collapsed. Proficiency SHALL be shown as stored
-self-reported metadata, never as a score.
-
-#### Scenario: Entry inspection shows source and every response
-
-- **WHEN** a researcher opens an entry's review view
-- **THEN** the original instruction, origin, destination, and transit mode are shown together
-  with every stored response for that entry
-
-#### Scenario: A Double Transit Mode pair renders both modes
-
-- **WHEN** a researcher opens `DTM_1` carrying `["jeepney", "walking"]`
-- **THEN** the transit-mode field shows both modes and discards neither
-
-#### Scenario: Each response shows its research content separately
-
-- **WHEN** a response is shown
-- **THEN** the validator's proficiency, evaluation, correction (when supplied), English
-  translation, Filipino translation, and qualifying-toward-coverage status are each shown as
-  that validator's own values
-
-#### Scenario: Non-qualifying responses say why not
-
-- **WHEN** a shown response does not qualify toward coverage
-- **THEN** the view states that it does not qualify and why (unevaluable, missing correction,
-  or missing translation)
 
 ### Requirement: The dashboard performs no writes
 
@@ -289,3 +191,19 @@ Review links SHALL use globally unique canonical ids so `D_42` can never be conf
 
 - **WHEN** the corpus holds 4,800 active entries across six categories with no responses
 - **THEN** the dashboard derives 4,800 entries, 0 responses, 0 complete, 4,800 incomplete, and 0%
+
+### Requirement: Dashboard coverage and inspection use judgments only
+
+Complete and incomplete entry figures and the overall percentage SHALL use the shared judgment-only completion rule. No language coverage metric, missing-language reason, translation display, or bilingual package label SHALL remain. Raw responses, valid judgments, cannot-evaluate responses, attempt figures, distributions, overlap, and late arrivals SHALL remain measured over stored data. A valid-judgment overlap means more than one valid judgment for an entry; late arrival means after the earliest valid judgment. Entry inspection SHALL retain the full source data, including both Double Transit Mode modes, and show each response's evaluation, correction, self-reported proficiency, and judgment contribution separately. Disagreeing evaluations or distinct corrections SHALL flag review. No majority vote or automatic adjudication SHALL choose an answer.
+
+#### Scenario: Judgment-only response completes the dashboard entry
+- **WHEN** an entry has one valid judgment
+- **THEN** the overview counts it complete and inspection shows no missing-translation warning
+
+#### Scenario: Disagreement remains visible
+- **WHEN** valid judgments disagree on evaluation or correction
+- **THEN** each remains separately inspectable and the entry is flagged for review
+
+#### Scenario: Abstentions remain incomplete
+- **WHEN** an entry has only cannot-evaluate responses
+- **THEN** its raw response count increases but completion does not
