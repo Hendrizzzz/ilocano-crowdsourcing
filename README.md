@@ -15,7 +15,7 @@ disagreements, and exports the research data. Nothing in the public flow identif
 | Stack              | Next.js 16.3.6 (App Router), React 19.2.8, TypeScript 5.9.3, Tailwind CSS v4, Zod 4, Supabase PostgreSQL |
 | Toolchain          | Node.js `>=24 <27`, pnpm `12.6.0`                                                                        |
 | Roadmap phase      | Phases 1-7 closed and archived; Phase 8's first slice (research export) complete; Phase 9 underway       |
-| Specs in force     | 28 capabilities, 177 requirements, 641 scenarios (`openspec/specs/`)                                     |
+| Specs in force     | 29 capabilities, 156 requirements, 535 scenarios (`openspec/specs/`)                                     |
 | Test suite         | 113 unit files (1814 tests), 12 DOM files (155 tests), 19 integration files (313 tests)                  |
 | Research readiness | **NOT READY for Phase 11 distribution** — two operator-side gaps, see [Known gaps](#known-gaps)          |
 
@@ -93,7 +93,8 @@ is the one that actually runs.
 The public sequence is fixed and is specified in `openspec/specs/`:
 
 ```
-landing  →  screening  →  anonymous validator setup  →  batch of entries
+landing  →  screening and explicit consent  →  anonymous validator setup
+          →  batch of entries
           →  per-entry judgment  →  correction (when required)
           →  batch completion  →  continue, or finish the attempt
 ```
@@ -184,7 +185,7 @@ replaying a stored decision.
 | [`docs/DESIGN-SYSTEM.md`](docs/DESIGN-SYSTEM.md)                                     | The soft neo-brutalist design system: tokens, answer-option neutrality, accessibility contract                              |
 | [`docs/PRODUCTION-DEPLOYMENT-CHECKLIST.md`](docs/PRODUCTION-DEPLOYMENT-CHECKLIST.md) | The owner-run deployment and Phase 11 operations checklist                                                                  |
 | [`AGENTS.md`](AGENTS.md)                                                             | Durable engineering rules for humans and agents working in this repository                                                  |
-| [`openspec/specs/`](openspec/specs)                                                  | The behavioral source of truth: 28 capabilities of requirements and scenarios                                               |
+| [`openspec/specs/`](openspec/specs)                                                  | The behavioral source of truth: 29 capabilities of requirements and scenarios                                               |
 | [`openspec/changes/`](openspec/changes)                                              | Change artifacts. `archive/` holds the 55 completed changes                                                                 |
 | [`supabase/migrations/README.md`](supabase/migrations/README.md)                     | Migration rules, and why one migration refuses rather than repairs                                                          |
 | [`data/`](data)                                                                      | The immutable synthetic dataset                                                                                             |
@@ -217,15 +218,23 @@ repository's own measurement conventions — live in [`AGENTS.md`](AGENTS.md).
 ## Known gaps
 
 The readiness verdict recorded in `docs/ROADMAP.md` is **NOT READY FOR PHASE 11 DISTRIBUTION**. Two
-gaps remain, and both are operator deployment steps rather than code defects:
+gaps remain, and both are operator deployment steps rather than code defects. Both were
+re-derived by a read-only check on 2026-10-22:
 
 1. **The operational-monitoring migration is merged but not applied to the hosted project.** A
    read-only service-role `GET` returns 404 for `operational_events` and `operational_alerts` while
    `dataset_entries` returns 200, so no production counter can fire. The fix is to apply
    `supabase/migrations/20261009120000_operational_monitoring.sql` to the hosted project.
-2. **`OPS_ALERT_WEBHOOK_URL` is unset.** It is documented-but-empty in `.env.example` and absent
-   locally, so even applied counters could not deliver an alert. Until it is set, the researcher
-   dashboard's operational panel is the alert surface.
+2. **`OPS_ALERT_WEBHOOK_URL` is unset.** It is absent from `.env.local` and declared-but-empty
+   (commented out) in `.env.example`, so even applied counters could not deliver an alert. Until
+   it is set, the researcher dashboard's operational panel is the alert surface.
+
+Already live and verified, so it does not need re-opening: the informed-consent,
+judgment-only methodology is applied on the hosted project. A read-only re-read on 2026-10-22
+found 19 relation paths, the consent receipt columns on `validators`, `validations` carrying 8
+columns and no translation columns, 38 attempts and 100 responses preserved, and the v1
+allocation and submission functions retired in favour of the v2 pair. The procedure is
+[`docs/CONSENT-MIGRATION.md`](docs/CONSENT-MIGRATION.md).
 
 Two limits worth stating plainly:
 

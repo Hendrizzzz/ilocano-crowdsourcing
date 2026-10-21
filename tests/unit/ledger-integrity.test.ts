@@ -479,6 +479,9 @@ describe("the ledger describes the archive directory", () => {
       // Added for `roadmap-readiness-reconciliation`, the FIFTY-FIFTH archived change, so this coupling has now
       // been paid FORTY times. Same one-line edit, same reason.
       55: "Fifty-five",
+      // Added for `consent-and-judgment-only-validation`, the FIFTY-SIXTH archived change, so this coupling has now
+      // been paid FORTY-ONE times. Same one-line edit, same reason.
+      56: "Fifty-six",
     };
     const expected = WORDS[onDisk.length] ?? null;
 
