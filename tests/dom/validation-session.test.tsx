@@ -126,7 +126,7 @@ vi.mock("@/lib/validation/start-validation-actions", () => ({
 }));
 
 vi.mock("@/lib/validators/browser-identity", () => ({
-  readStoredValidatorId: vi.fn(() => "VAL_a81d92c1"),
+  readStoredValidatorId: vi.fn(() => "VAL_a81d92c1a81d92c1a81d92c1a81d92c1"),
   writeStoredValidatorId: vi.fn(() => {}),
   clearStoredValidatorId: vi.fn(() => {}),
 }));
@@ -252,7 +252,7 @@ describe("S-1 — mounting prefetches exactly the next position", () => {
     await view.settle();
 
     expect(h.prefetchCalls).toEqual([
-      { activeAttemptId: "VAL_a81d92c1", batchId: BATCH_ID, position: 1 },
+      { activeAttemptId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1", batchId: BATCH_ID, position: 1 },
     ]);
     gate.resolve(readyFor(1, E2));
     await view.settle();

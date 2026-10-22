@@ -16,7 +16,7 @@ let db: TestDatabase;
 async function seed(target = db) {
   await query(
     target,
-    `insert into validators(id,ilocano_proficiency,consent_version,consent_accepted_at) values ('VAL_a','fluent','2026-10-22-v2',now())`,
+    `insert into validators(id,ilocano_proficiency,consent_version,consent_accepted_at) values ('VAL_000000000000000000000000000000aa','fluent','2026-10-22-v2',now())`,
   );
   await query(
     target,
@@ -24,7 +24,7 @@ async function seed(target = db) {
   );
   await query(
     target,
-    `insert into validation_batches(id,validator_id,created_at) values ('B_1','VAL_a',now())`,
+    `insert into validation_batches(id,validator_id,created_at) values ('B_1','VAL_000000000000000000000000000000aa',now())`,
   );
   await query(
     target,
@@ -44,7 +44,7 @@ async function consume(action = "beacon", origin = ORIGIN, actor: string | null 
   return row!.allowed;
 }
 async function submit(
-  owner: string | null = "VAL_a",
+  owner: string | null = "VAL_000000000000000000000000000000aa",
   correction: string | null = null,
   english: string | null = "English.",
   filipino: string | null = "Filipino.",
@@ -79,6 +79,29 @@ beforeEach(async () => {
 });
 
 describe("public validation security over real PostgreSQL", () => {
+  it("refuses a short identity extracted from a historical batch URL even with current consent", async () => {
+    await seed();
+    await query(
+      db,
+      `insert into validators(id,ilocano_proficiency,consent_version,consent_accepted_at) values ('VAL_deadbeef','fluent','2026-10-22-v2',now())`,
+    );
+    await query(
+      db,
+      `insert into validation_batches(id,validator_id,created_at) values ('VAL_deadbeef-legacy','VAL_deadbeef',now())`,
+    );
+    await query(
+      db,
+      `insert into batch_entries(batch_id,dataset_entry_id,position) values ('VAL_deadbeef-legacy','D_1',1)`,
+    );
+    expect(
+      await query(
+        db,
+        `select status,refusal_reason from submit_validation_response_v4('R_legacy','VAL_deadbeef-legacy','D_1','correct_natural',null,null,null,now(),'VAL_deadbeef',$1,$2)`,
+        [ORIGIN, ACTOR],
+      ),
+    ).toEqual([{ status: "refused", refusal_reason: "unknown_batch" }]);
+    expect(await query(db, `select id from validations`)).toEqual([]);
+  });
   it("refuses missing or wrong ownership proof without storing a response", async () => {
     await seed();
     for (const owner of [null, "VAL_other"])
@@ -94,9 +117,16 @@ describe("public validation security over real PostgreSQL", () => {
   });
   it("preserves the exact research content, pooled completion and idempotent acknowledgment", async () => {
     await seed();
-    expect((await submit("VAL_a", "Corrected Ilocano.", "English.", "Filipino."))[0]).toMatchObject(
-      { status: "recorded", response_id: "R_1" },
-    );
+    expect(
+      (
+        await submit(
+          "VAL_000000000000000000000000000000aa",
+          "Corrected Ilocano.",
+          "English.",
+          "Filipino.",
+        )
+      )[0],
+    ).toMatchObject({ status: "recorded", response_id: "R_1" });
     expect((await submit())[0]).toMatchObject({ status: "already_recorded", response_id: "R_1" });
     expect(
       await query(
@@ -123,7 +153,9 @@ describe("public validation security over real PostgreSQL", () => {
       refusal_reason: "consent_required",
     });
     await query(db, `update validators set consent_version='2026-10-22-v2'`);
-    expect((await submit("VAL_a", null, null, null))[0]).toMatchObject({ status: "recorded" });
+    expect(
+      (await submit("VAL_000000000000000000000000000000aa", null, null, null))[0],
+    ).toMatchObject({ status: "recorded" });
     expect(
       await query(db, `select english_translation,filipino_translation from validations`),
     ).toEqual([{ english_translation: null, filipino_translation: null }]);
@@ -133,7 +165,7 @@ describe("public validation security over real PostgreSQL", () => {
     async (column) => {
       await seed();
       const corrected = column === "corrected_instruction";
-      const insert = `insert into validations(id,validator_id,dataset_entry_id,batch_id,evaluation,${column}) values ('R_1','VAL_a','D_1','B_1','${corrected ? "incorrect" : "correct_natural"}',$1)`;
+      const insert = `insert into validations(id,validator_id,dataset_entry_id,batch_id,evaluation,${column}) values ('R_1','VAL_000000000000000000000000000000aa','D_1','B_1','${corrected ? "incorrect" : "correct_natural"}',$1)`;
       await expect(query(db, insert, ["x".repeat(8193)])).rejects.toThrow(
         "validations_research_text_size",
       );
@@ -150,7 +182,7 @@ describe("public validation security over real PostgreSQL", () => {
       await seed(legacy);
       await query(
         legacy,
-        `insert into validations(id,validator_id,dataset_entry_id,batch_id,evaluation,english_translation) values ('R_1','VAL_a','D_1','B_1','correct_natural',$1)`,
+        `insert into validations(id,validator_id,dataset_entry_id,batch_id,evaluation,english_translation) values ('R_1','VAL_000000000000000000000000000000aa','D_1','B_1','correct_natural',$1)`,
         ["x".repeat(20000)],
       );
       const before = await query(legacy, `select to_jsonb(v) row from validations v`);
@@ -183,7 +215,7 @@ describe("public validation security over real PostgreSQL", () => {
   });
   it("rejects malformed keys and unknown actions without storing raw identifiers", async () => {
     expect(await consume("beacon", "127.0.0.1")).toBe(false);
-    expect(await consume("beacon", ORIGIN, "VAL_a")).toBe(false);
+    expect(await consume("beacon", ORIGIN, "VAL_000000000000000000000000000000aa")).toBe(false);
     expect(await consume("beacon", ORIGIN, null)).toBe(false);
     expect(await consume("anything")).toBe(false);
     expect(await query(db, `select bucket_key from public_rate_buckets`)).toEqual([]);

@@ -1,4 +1,5 @@
 "use server";
+import { hasRetiredAttemptProof } from "@/lib/security/public-attempt";
 
 import { ServerEnvError, getServerEnv } from "@/lib/env/server";
 import { createSupabaseRepositories } from "@/lib/repositories/supabase";
@@ -79,6 +80,7 @@ export async function requestInterruptedBatchAction(raw: unknown): Promise<Recov
     getServerEnv();
     const { validators, validations, batches } = createSupabaseRepositories();
 
+    if (hasRetiredAttemptProof(raw, "validatorId")) return { status: "none" };
     return await runRecoveryLookup(raw, {
       validators,
       validations,

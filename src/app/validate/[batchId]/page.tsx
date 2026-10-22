@@ -1,3 +1,4 @@
+import { hasRetiredAttemptProof } from "@/lib/security/public-attempt";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -59,8 +60,10 @@ export default async function ValidatePage({ params, searchParams }: ValidatePag
     "use server";
     const jar = await headers();
     try {
+      const deps = sessionDependencies();
+      if (hasRetiredAttemptProof(request, "activeAttemptId")) return { status: "redirectHome" };
       return await openOwnedValidationSession(request, {
-        ...sessionDependencies(),
+        ...deps,
         throttleContext: {
           throttle: sharedPublicThrottle,
           originKey: resolveOriginKey((name) => jar.get(name)),

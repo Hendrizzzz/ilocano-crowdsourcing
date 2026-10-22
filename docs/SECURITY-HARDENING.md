@@ -18,6 +18,10 @@ completion, the five-entry batch size, or the five export document formats.
    anonymous attempt identifier and compare it with stored batch ownership. A batch URL
    alone is insufficient. No additional identity, browser storage or participant step is
    introduced. The client captures its attempt once for the lifetime of its save queue.
+   Historical eight-hex identifiers appeared in their batch URLs, so they are retired
+   as participation credentials. Their records and export identifiers remain intact.
+   Resume uses the existing fresh-enrollment path for that format. Current 128-bit
+   attempts continue normally; the hosted check found no short attempt with current consent.
 3. Production limits use shared PostgreSQL counters and atomic locks, including next-entry
    and checkpoint requests. Cold starts and multiple application instances share one quota.
    Origin and attempt components are domain-separated HMAC-SHA256 digests using the existing
@@ -38,7 +42,8 @@ operational rows for each event. No research records are swept.
 
 ## Deployment and verification
 
-Apply `supabase/migrations/20261022160000_public_validation_security.sql` before deploying
+Apply `supabase/migrations/20261022160000_public_validation_security.sql` and then
+`supabase/migrations/20261022161000_retire_weak_attempt_capabilities.sql` before deploying
 the matching application. It adds service-role-only functions and RLS-protected security
 tables. Historical migrations are unchanged. Submission v4 wraps the existing v3 research
 integrity, consent, idempotency and reservation behavior inside the same RPC, adding

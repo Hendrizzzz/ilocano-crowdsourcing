@@ -1,4 +1,6 @@
 "use server";
+import { hasRetiredAttemptProof } from "@/lib/security/public-attempt";
+
 import { headers } from "next/headers";
 import { resolveOriginKey } from "@/lib/admin/origin";
 import { sharedPublicThrottle } from "@/lib/security/public-throttle";
@@ -37,6 +39,8 @@ function logForOperator(message: string, error: unknown): void {
 export async function requestNextEntryAction(raw: unknown): Promise<RequestNextEntryResult> {
   try {
     const deps = nextEntryDependencies();
+    if (hasRetiredAttemptProof(raw, "activeAttemptId"))
+      return { status: "failed", reason: "unknown_batch" };
     const jar = await headers();
     return await runRequestNextEntry(raw, deps, {
       throttle: sharedPublicThrottle,

@@ -1,4 +1,5 @@
 "use server";
+import { hasRetiredAttemptProof } from "@/lib/security/public-attempt";
 
 import { headers } from "next/headers";
 
@@ -65,6 +66,8 @@ export async function requestStartValidationAction(raw: unknown): Promise<StartV
     // because only that file can see it.
     getServerEnv();
     const { validators, validations, batches, datasetEntries } = createSupabaseRepositories();
+    if (hasRetiredAttemptProof(raw, "validatorId"))
+      return { status: "failed", reason: "unknown_validator" };
     const jar = await headers();
 
     return await runStartValidation(

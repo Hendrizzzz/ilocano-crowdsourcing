@@ -1,4 +1,5 @@
 "use server";
+import { hasRetiredAttemptProof } from "@/lib/security/public-attempt";
 
 import { ServerEnvError, getServerEnv } from "@/lib/env/server";
 import { getOpsWebhookUrl } from "@/lib/ops/dispatch";
@@ -81,7 +82,10 @@ function logForOperator(message: string, error: unknown): void {
 
 export async function submitValidationAction(raw: unknown): Promise<SubmitValidationResult> {
   try {
-    const result = await runSubmitValidation(raw, actionDependencies());
+    const deps = actionDependencies();
+    if (hasRetiredAttemptProof(raw, "activeAttemptId"))
+      return { status: "failed", reason: "unknown_batch" };
+    const result = await runSubmitValidation(raw, deps);
     if (result.status === "failed" && result.reason === "persistence") {
       await tryRecordOperationalSignal("persistence_failed");
     } else if (result.status === "already_recorded") {

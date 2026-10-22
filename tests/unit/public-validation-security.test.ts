@@ -8,7 +8,11 @@ import { recordOwnedRetryBeacon } from "@/lib/ops/owned-beacon";
 import { SupabaseSecurityRepository } from "@/lib/repositories/supabase/security";
 import type { SupabaseClientLike } from "@/lib/repositories/supabase/client";
 
-const CONTEXT = { activeAttemptId: "VAL_a81d92c1", batchId: "BAT_01", datasetEntryId: "D_1" };
+const CONTEXT = {
+  activeAttemptId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1",
+  batchId: "BAT_01",
+  datasetEntryId: "D_1",
+};
 describe("bounded streamed JSON intake", () => {
   it.each([undefined, "1"])("measures actual bytes with declared length %s", async (length) => {
     const request = new Request("https://example.test", {

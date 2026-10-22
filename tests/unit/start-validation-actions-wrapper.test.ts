@@ -55,7 +55,9 @@ describe("requestStartValidationAction with no database configured", () => {
 
     const { requestStartValidationAction } = await loadActions();
 
-    await expect(requestStartValidationAction({ validatorId: "VAL_a81d92c1" })).resolves.toEqual({
+    await expect(
+      requestStartValidationAction({ validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1" }),
+    ).resolves.toEqual({
       status: "failed",
       reason: "not_configured",
     });
@@ -65,7 +67,7 @@ describe("requestStartValidationAction with no database configured", () => {
     throwConfigurationFailure("SUPABASE_URL");
 
     const { requestStartValidationAction } = await loadActions();
-    await requestStartValidationAction({ validatorId: "VAL_a81d92c1" });
+    await requestStartValidationAction({ validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1" });
 
     expect(createSupabaseRepositories).not.toHaveBeenCalled();
   });
@@ -78,10 +80,12 @@ describe("requestStartValidationAction with no database configured", () => {
 
     const { requestStartValidationAction } = await loadActions();
 
-    const given = await requestStartValidationAction({ validatorId: "VAL_a81d92c1" });
+    const given = await requestStartValidationAction({
+      validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1",
+    });
     const malformed = await requestStartValidationAction({ nonsense: true });
     const hostile = await requestStartValidationAction({
-      validatorId: "VAL_a81d92c1",
+      validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1",
       entryIds: ["OD_1"],
     });
 
@@ -96,7 +100,9 @@ describe("requestStartValidationAction with no database configured", () => {
 
     const { requestStartValidationAction } = await loadActions();
 
-    await expect(requestStartValidationAction({ validatorId: "VAL_a81d92c1" })).resolves.toEqual({
+    await expect(
+      requestStartValidationAction({ validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1" }),
+    ).resolves.toEqual({
       status: "failed",
       reason: "persistence",
     });
@@ -106,7 +112,9 @@ describe("requestStartValidationAction with no database configured", () => {
     throwConfigurationFailure("SUPABASE_URL");
 
     const { requestStartValidationAction } = await loadActions();
-    const result = await requestStartValidationAction({ validatorId: "VAL_a81d92c1" });
+    const result = await requestStartValidationAction({
+      validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1",
+    });
 
     expect(result.status).toBe("failed");
     expect(result).not.toHaveProperty("batchId");
@@ -118,7 +126,9 @@ describe("requestStartValidationAction with no database configured", () => {
     throwConfigurationFailure("SUPABASE_URL");
 
     const { requestStartValidationAction } = await loadActions();
-    const result = await requestStartValidationAction({ validatorId: "VAL_a81d92c1" });
+    const result = await requestStartValidationAction({
+      validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1",
+    });
 
     // `exhausted` is routed by the client to "you have finished the study". Reporting it
     // for a database that could not be reached would tell a participant their work is
@@ -132,7 +142,7 @@ describe("what the operator is told", () => {
     throwConfigurationFailure("SUPABASE_URL");
 
     const { requestStartValidationAction } = await loadActions();
-    await requestStartValidationAction({ validatorId: "VAL_a81d92c1" });
+    await requestStartValidationAction({ validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1" });
 
     const logged = vi.mocked(console.error).mock.calls.flat().join(" ");
     expect(logged).toMatch(/SUPABASE_URL/);
@@ -142,7 +152,9 @@ describe("what the operator is told", () => {
     throwConfigurationFailure("SUPABASE_SERVICE_ROLE_KEY");
 
     const { requestStartValidationAction } = await loadActions();
-    const result = await requestStartValidationAction({ validatorId: "VAL_a81d92c1" });
+    const result = await requestStartValidationAction({
+      validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1",
+    });
 
     expect(JSON.stringify(result)).not.toMatch(/SUPABASE|service_role|batch_entries|validators/i);
   });

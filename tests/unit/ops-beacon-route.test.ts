@@ -17,7 +17,7 @@ const h = vi.hoisted(() => ({
   recordCalls: [] as Array<{ signal: string; windowStart: Date; dedupeKey?: string }>,
   failRecord: false,
   allowed: true,
-  owner: "VAL_a81d92c1",
+  owner: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1",
 }));
 
 vi.mock("@/lib/env/server", async (importOriginal) => {
@@ -62,7 +62,7 @@ vi.mock("@/lib/security/public-throttle", () => ({
 
 import { POST } from "@/app/api/ops-beacon/route";
 
-const BEACON_ID = "VAL_a81d92c1";
+const BEACON_ID = "VAL_a81d92c1a81d92c1a81d92c1a81d92c1";
 const CONTEXT = { activeAttemptId: BEACON_ID, batchId: "BAT_01", datasetEntryId: "D_1" };
 
 function request(body: unknown): Request {

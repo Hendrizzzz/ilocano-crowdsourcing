@@ -1,4 +1,5 @@
 "use server";
+import { hasRetiredAttemptProof } from "@/lib/security/public-attempt";
 
 import { headers } from "next/headers";
 
@@ -119,6 +120,7 @@ export async function resumeValidatorAction(raw: unknown): Promise<ResumeActionR
     // a deployment with no database reports `not_configured` regardless of
     // what the request carried, and no header value is observed on that path.
     const deps = actionDependencies();
+    if (hasRetiredAttemptProof(raw, "storedId")) return { status: "absent" };
     const result = await runResume(raw, deps, await resumeThrottleContext());
     if (result.status === "failed" && result.reason !== "invalid") {
       await tryRecordOperationalSignal("resume_failed");
@@ -151,7 +153,7 @@ async function enrollThrottleContext(): Promise<EnrollThrottleContext> {
  * The pacing context for one resume request.
  *
  * Reads the request headers the same way the researcher sign-in does
- * (`resolveOriginKey` over `next/headers`), against the shared process
+ * (`resolveOriginKey` over `next/headers`), against the shared database
  * throttle. The raw header value is hashed inside the throttle and never
  * reaches storage; when no header is present every such request shares the
  * one fallback bucket, which is the documented limitation, not a secret.
@@ -167,7 +169,9 @@ async function resumeThrottleContext(): Promise<ResumeThrottleContext> {
 
 export async function acceptConsentAction(raw: unknown): Promise<AcceptConsentActionResult> {
   try {
-    return await runAcceptConsent(raw, actionDependencies(), await enrollThrottleContext());
+    const deps = actionDependencies();
+    if (hasRetiredAttemptProof(raw, "storedId")) return { status: "failed", reason: "absent" };
+    return await runAcceptConsent(raw, deps, await enrollThrottleContext());
   } catch (error) {
     logForOperator("consent could not be recorded", error);
     return {

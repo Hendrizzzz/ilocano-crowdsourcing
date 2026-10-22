@@ -1,4 +1,6 @@
 "use server";
+import { hasRetiredAttemptProof } from "@/lib/security/public-attempt";
+
 import { headers } from "next/headers";
 import { resolveOriginKey } from "@/lib/admin/origin";
 import { sharedPublicThrottle } from "@/lib/security/public-throttle";
@@ -19,6 +21,8 @@ export async function verifyBatchResponsesAction(raw: unknown): Promise<VerifyBa
   try {
     getServerEnv();
     const { batches, validations } = createSupabaseRepositories();
+    if (hasRetiredAttemptProof(raw, "activeAttemptId"))
+      return { status: "failed", reason: "unknown_batch" };
     const startedMs = Date.now();
     const jar = await headers();
     const result = await runVerifyBatchResponses(

@@ -90,7 +90,7 @@ async function loadAction() {
   return import("@/lib/validation/recovery-actions");
 }
 
-const VALIDATOR = "VAL_a81d92c1";
+const VALIDATOR = "VAL_a81d92c1a81d92c1a81d92c1a81d92c1";
 
 beforeEach(() => {
   getServerEnv.mockReset();
@@ -139,7 +139,7 @@ describe("requestInterruptedBatchAction with no database configured", () => {
     const malformed = await requestInterruptedBatchAction({ nonsense: true });
     const hostile = await requestInterruptedBatchAction({
       validatorId: VALIDATOR,
-      batchId: "VAL_a81d92c1-2026-10-01T00:00:00.000Z",
+      batchId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1-2026-10-01T00:00:00.000Z",
     });
 
     expect(given).toEqual(malformed);

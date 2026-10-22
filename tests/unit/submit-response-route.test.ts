@@ -53,7 +53,7 @@ vi.mock("@/lib/security/public-throttle", () => ({
 
 import { POST } from "@/app/api/validation-responses/route";
 
-const BATCH_ID = "VAL_a81d92c1-2026-09-30T20:14:03.117Z";
+const BATCH_ID = "VAL_a81d92c1a81d92c1a81d92c1a81d92c1-2026-09-30T20:14:03.117Z";
 
 function request(body: unknown): Request {
   return new Request("http://localhost/api/validation-responses", {
@@ -65,7 +65,7 @@ function request(body: unknown): Request {
 
 function validBody() {
   return {
-    activeAttemptId: "VAL_a81d92c1",
+    activeAttemptId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1",
     batchId: BATCH_ID,
     datasetEntryId: "OD_1",
     response: { evaluation: "correct_natural" },
@@ -100,7 +100,7 @@ describe("POST /api/validation-responses", () => {
     // no response id, no timestamps in what the handler forwarded.
     expect(h.submitCalls).toHaveLength(1);
     expect(h.submitCalls[0]).toMatchObject({
-      activeAttemptId: "VAL_a81d92c1",
+      activeAttemptId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1",
       batchId: BATCH_ID,
       datasetEntryId: "OD_1",
     });
@@ -141,7 +141,7 @@ describe("POST /api/validation-responses", () => {
     h.submitScript.length = 0;
 
     const { status, json } = await post({
-      activeAttemptId: "VAL_a81d92c1",
+      activeAttemptId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1",
       batchId: BATCH_ID,
       datasetEntryId: "OD_1",
       response: { evaluation: "incorrect" },
@@ -157,7 +157,10 @@ describe("POST /api/validation-responses", () => {
     h.submitCalls.length = 0;
     h.submitScript.length = 0;
 
-    const { status } = await post({ ...validBody(), validatorId: "VAL_ffffffff" });
+    const { status } = await post({
+      ...validBody(),
+      validatorId: "VAL_ffffffffffffffffffffffffffffffff",
+    });
 
     expect(status).toBe(400);
     expect(h.submitCalls).toHaveLength(0);
@@ -204,7 +207,7 @@ describe("POST /api/validation-responses", () => {
     expect(refused.json).toEqual({ status: "failed", reason: "throttled" });
     expect(h.submitCalls).toHaveLength(1);
     expect(h.submitCalls[0]).toMatchObject({
-      activeAttemptId: "VAL_a81d92c1",
+      activeAttemptId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1",
       originDigest: "a".repeat(64),
       actorDigest: "a".repeat(64),
     });
@@ -243,7 +246,7 @@ describe("POST /api/validation-responses", () => {
     });
     try {
       const { status } = await post({
-        activeAttemptId: "VAL_a81d92c1",
+        activeAttemptId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1",
         batchId: BATCH_ID,
         datasetEntryId: "OD_1",
         response: {

@@ -1,3 +1,4 @@
+import { hasRetiredAttemptProof } from "@/lib/security/public-attempt";
 import { resolveOriginKey } from "@/lib/admin/origin";
 import { ServerEnvError, getServerEnv } from "@/lib/env/server";
 import { getOpsWebhookUrl } from "@/lib/ops/dispatch";
@@ -43,6 +44,8 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
+    if (hasRetiredAttemptProof(raw, "activeAttemptId"))
+      return json({ status: "failed", reason: "unknown_batch" }, 404);
     const startedMs = Date.now();
     const result = await runSubmitResponse(
       raw,

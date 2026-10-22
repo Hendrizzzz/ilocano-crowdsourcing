@@ -80,7 +80,9 @@ describe("requestBatchAction with no database configured", () => {
 
     const { requestBatchAction } = await loadActions();
 
-    await expect(requestBatchAction({ validatorId: "VAL_a81d92c1" })).resolves.toEqual({
+    await expect(
+      requestBatchAction({ validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1" }),
+    ).resolves.toEqual({
       status: "failed",
       reason: "not_configured",
     });
@@ -90,7 +92,7 @@ describe("requestBatchAction with no database configured", () => {
     throwConfigurationFailure("SUPABASE_URL");
 
     const { requestBatchAction } = await loadActions();
-    await requestBatchAction({ validatorId: "VAL_a81d92c1" });
+    await requestBatchAction({ validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1" });
 
     // Building the client after the check would mean the order guarantee in `actionDependencies` is
     // not what its comment says it is.
@@ -106,10 +108,13 @@ describe("requestBatchAction with no database configured", () => {
 
     const { requestBatchAction } = await loadActions();
 
-    const given = await requestBatchAction({ validatorId: "VAL_a81d92c1", requestedSize: 3 });
+    const given = await requestBatchAction({
+      validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1",
+      requestedSize: 3,
+    });
     const malformed = await requestBatchAction({ nonsense: true });
     const hostile = await requestBatchAction({
-      validatorId: "VAL_a81d92c1",
+      validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1",
       entryIds: ["OD_0001"],
     });
 
@@ -126,7 +131,9 @@ describe("requestBatchAction with no database configured", () => {
 
     // The two must stay distinguishable: "this deployment has no database" is the expected state of
     // the current environment and deserves different words from a genuine fault.
-    await expect(requestBatchAction({ validatorId: "VAL_a81d92c1" })).resolves.toEqual({
+    await expect(
+      requestBatchAction({ validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1" }),
+    ).resolves.toEqual({
       status: "failed",
       reason: "persistence",
     });
@@ -136,7 +143,9 @@ describe("requestBatchAction with no database configured", () => {
     throwConfigurationFailure("SUPABASE_URL");
 
     const { requestBatchAction } = await loadActions();
-    const result = await requestBatchAction({ validatorId: "VAL_a81d92c1" });
+    const result = await requestBatchAction({
+      validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1",
+    });
 
     expect(result.status).toBe("failed");
     expect(result).not.toHaveProperty("batchId");
@@ -147,7 +156,9 @@ describe("requestBatchAction with no database configured", () => {
     throwConfigurationFailure("SUPABASE_URL");
 
     const { requestBatchAction } = await loadActions();
-    const result = await requestBatchAction({ validatorId: "VAL_a81d92c1" });
+    const result = await requestBatchAction({
+      validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1",
+    });
 
     // `exhausted` is routed by the client to "you have finished the study". Reporting it for a
     // database that could not be reached would tell a participant their work is complete when nothing
@@ -161,7 +172,7 @@ describe("what the operator is told", () => {
     throwConfigurationFailure("SUPABASE_URL");
 
     const { requestBatchAction } = await loadActions();
-    await requestBatchAction({ validatorId: "VAL_a81d92c1" });
+    await requestBatchAction({ validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1" });
 
     // An operator needs the actual missing variable. A participant must never see it, which is why the
     // log call and the return value are separate concerns.
@@ -173,7 +184,9 @@ describe("what the operator is told", () => {
     throwConfigurationFailure("SUPABASE_SERVICE_ROLE_KEY");
 
     const { requestBatchAction } = await loadActions();
-    const result = await requestBatchAction({ validatorId: "VAL_a81d92c1" });
+    const result = await requestBatchAction({
+      validatorId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1",
+    });
 
     // The result crosses to the browser. No environment variable name, host, or table may appear in it.
     expect(JSON.stringify(result)).not.toMatch(/SUPABASE|service_role|batch_entries|validators/i);
