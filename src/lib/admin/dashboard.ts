@@ -173,7 +173,12 @@ function toOneDecimal(value: number): number {
 export async function loadDashboardOverview(
   repositories: DashboardRepositories,
 ): Promise<DashboardOverview> {
-  const entries = await repositories.entries.listAllActive();
+  // These independent reads do not need to wait for the active-entry/response pipeline.
+  const [entries, allAuthorIds, enrolledIds] = await Promise.all([
+    repositories.entries.listAllActive(),
+    repositories.validations.listAllValidatorIds(),
+    repositories.validators.listAllIds(),
+  ]);
   const validations = await repositories.validations.listForEntries(
     entries.map((entry) => entry.id),
   );
@@ -250,9 +255,7 @@ export async function loadDashboardOverview(
   // between two queries. The responding set comes from the whole-table read (ANY stored
   // response, never only active-pool ones), so a retired entry can never move its validators
   // into the zero-response bucket.
-  const allAuthorIds = await repositories.validations.listAllValidatorIds();
   const wholeTableResponding = new Set<string>(allAuthorIds);
-  const enrolledIds = await repositories.validators.listAllIds();
   const enrolledSet = new Set<string>(enrolledIds);
   const orphans = [...wholeTableResponding].filter((id) => !enrolledSet.has(id));
   if (orphans.length > 0) {

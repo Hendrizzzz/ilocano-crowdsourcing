@@ -313,12 +313,16 @@ describe("a successful sign-in navigates with no refusal ever rendered", () => {
     expect(mounted.container.textContent ?? "").not.toContain(SHARED_REFUSAL);
   });
 
-  it("re-enables the controls after navigating, so the latch does not wedge", async () => {
+  it("confirms access and prevents another submission while navigation is outstanding", async () => {
     mounted = await mountSignIn();
     behaviour = { kind: "succeed" };
     await mounted.submitFormAndSettle(mounted.one<HTMLFormElement>("form"));
 
-    expect(mounted.one<HTMLButtonElement>("button").disabled).toBe(false);
+    expect(mounted.one<HTMLButtonElement>("button").disabled).toBe(true);
+    expect(mounted.one<HTMLButtonElement>("button").textContent).toBe("Opening dashboard…");
+    expect(mounted.one<HTMLElement>('[role="status"]').textContent).toContain("Access confirmed");
+    submitMany(mounted.one<HTMLFormElement>("form"), 2);
+    expect(calls).toHaveLength(1);
   });
 });
 

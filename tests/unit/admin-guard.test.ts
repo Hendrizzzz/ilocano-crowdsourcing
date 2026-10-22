@@ -539,7 +539,7 @@ describe("the admin environment is read only from the researcher area", () => {
     /\bgetAdminEnv\b/.test(readFileSync(file, "utf8")),
   );
 
-  it("reads the admin environment from exactly four files, all inside the researcher area", () => {
+  it("reads the admin environment only at the reviewed researcher boundaries", () => {
     const readers = ADMIN_ENV_READERS.map((file) =>
       file.slice(SRC.length + 1).replaceAll("\\", "/"),
     );
@@ -548,7 +548,8 @@ describe("the admin environment is read only from the researcher area", () => {
     // every assertion below pass for the wrong reason.
     expect(readers.length).toBeGreaterThan(0);
 
-    // The CLOSED set. A fourth reader fails here by name rather than being absorbed.
+    // The CLOSED set. An additional reader fails here by name rather than being absorbed.
+    // require-access checks the page's data boundary because layouts render in parallel.
     //
     // `lib/admin/env.ts` is in the list because it DEFINES the function, and an enumeration that
     // omitted it would be filtering on something other than "reads the environment" — a reader list
@@ -561,6 +562,7 @@ describe("the admin environment is read only from the researcher area", () => {
       "app/researcher/sign-in/page.tsx",
       "lib/admin/actions.ts",
       "lib/admin/env.ts",
+      "lib/admin/require-access.ts",
     ]);
 
     // The claim that matters, stated separately so it survives a reorganisation: NO public validator

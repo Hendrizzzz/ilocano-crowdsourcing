@@ -1,7 +1,14 @@
+import { Suspense } from "react";
+
 import { SignOutButton } from "@/app/researcher/sign-out-button";
+import {
+  DashboardSkeleton,
+  OperationalSkeleton,
+} from "@/app/researcher/(protected)/dashboard-skeleton";
 import { OperationalPanel } from "@/app/researcher/(protected)/operational-panel";
 import { OverviewView } from "@/app/researcher/(protected)/overview";
-import { loadDashboardOverview } from "@/lib/admin/dashboard";
+import { loadDashboardOverview, type DashboardRepositories } from "@/lib/admin/dashboard";
+import { requireResearcherAccess } from "@/lib/admin/require-access";
 import {
   OPERATIONAL_SIGNALS,
   OPERATIONAL_THRESHOLDS,
@@ -12,9 +19,10 @@ import { createSupabaseRepositories } from "@/lib/repositories/supabase";
 /**
  * The researcher dashboard overview.
  *
- * Reaching this component at all IS the authorization assertion — see the guarded layout above
- * it and the header on the page this replaced. What this page adds is READS, through the
- * privileged client the layout's authorization unlocks:
+ * Authorization is checked here as well as in the layout, before constructing repositories.
+ * Next.js can render a page in parallel with its layout, so the layout alone does not prevent
+ * unauthorized data reads. The streaming boundaries sit below both checks.
+ * The page then performs READS through the privileged client:
  *
  *   1. construct the repositories (service-role client, server-only, never leaves the server);
  *   2. assemble the overview with the dashboard service;
@@ -38,14 +46,9 @@ import { createSupabaseRepositories } from "@/lib/repositories/supabase";
  * discipline fail the suite. "Even the construction cannot hand this page a write" was false.
  */
 export default async function ResearcherDashboardPage() {
+  await requireResearcherAccess();
   const { datasetEntries, validators, validations, operationalEvents } =
     createSupabaseRepositories();
-  const overview = await loadDashboardOverview({
-    entries: datasetEntries,
-    validations,
-    validators,
-  });
-  const operationalStates = await loadOperationalStates(operationalEvents);
 
   return (
     <main id="main" className="mx-auto w-full max-w-3xl px-5 py-12 sm:px-8">
@@ -54,10 +57,26 @@ export default async function ResearcherDashboardPage() {
         <SignOutButton />
       </div>
 
-      <OverviewView overview={overview} />
-      <OperationalPanel states={operationalStates} />
+      <Suspense fallback={<DashboardSkeleton />}>
+        <DashboardContent repositories={{ entries: datasetEntries, validations, validators }} />
+      </Suspense>
+      <Suspense fallback={<OperationalSkeleton />}>
+        <OperationalContent events={operationalEvents} />
+      </Suspense>
     </main>
   );
+}
+
+async function DashboardContent({ repositories }: { repositories: DashboardRepositories }) {
+  return <OverviewView overview={await loadDashboardOverview(repositories)} />;
+}
+
+async function OperationalContent({
+  events,
+}: {
+  events: Parameters<typeof loadOperationalStates>[0];
+}) {
+  return <OperationalPanel states={await loadOperationalStates(events)} />;
 }
 
 /**

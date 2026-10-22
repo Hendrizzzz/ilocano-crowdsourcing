@@ -43,7 +43,9 @@ const FIELD_LABEL = "Researcher access key";
 
 export function SignInForm() {
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [authenticated, setAuthenticated] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const busy = isPending || authenticated;
   const router = useRouter();
   // Read inside the handler and written synchronously, so two clicks in one task both see `true`
   // and the second returns before any state is scheduled.
@@ -57,16 +59,20 @@ export function SignInForm() {
 
     const formData = new FormData(event.currentTarget);
     startTransition(async () => {
+      let navigating = false;
       try {
         const result = await signInAction(formData);
         // Success and refusal arrive as SEPARATE members, so no `catch` anywhere here can turn
         // one into the other. A success navigates; only a returned refusal renders the message.
         if (result.status === "authenticated") {
+          setAuthenticated(true);
           router.push(RESEARCHER_HOME);
+          navigating = true;
           return;
         }
         setRefusal(result.message);
       } catch {
+        setAuthenticated(false);
         // A Server Action REJECTS when the request never produced an answer: the deployment is down,
         // the connection dropped, or the server threw something this client cannot see. Without this
         // branch the rejection escapes the transition, `finally` releases the latch, the controls
@@ -78,13 +84,13 @@ export function SignInForm() {
         // which is the oracle the server-side single-message rule exists to prevent.
         setRefusal(RESEARCHER_SIGN_IN_REFUSAL_MESSAGE);
       } finally {
-        inFlight.current = false;
+        if (!navigating) inFlight.current = false;
       }
     });
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-5" aria-busy={isPending}>
+    <form onSubmit={handleSubmit} className="flex flex-col gap-5" aria-busy={busy}>
       <Field
         label={FIELD_LABEL}
         name={FIELD_NAME}
@@ -101,7 +107,7 @@ export function SignInForm() {
             aria-invalid={invalid || undefined}
             autoComplete="off"
             spellCheck={false}
-            disabled={isPending}
+            disabled={busy}
             required
             className={controlClasses({ invalid })}
           />
@@ -109,9 +115,16 @@ export function SignInForm() {
       </Field>
 
       <div>
-        <Button type="submit" disabled={isPending}>
-          {isPending ? "Checking…" : "Sign in"}
+        <Button type="submit" disabled={busy}>
+          {authenticated ? "Opening dashboard…" : isPending ? "Checking…" : "Sign in"}
         </Button>
+        <span role="status" className="sr-only">
+          {authenticated
+            ? "Access confirmed. Opening dashboard."
+            : isPending
+              ? "Checking access."
+              : ""}
+        </span>
       </div>
     </form>
   );

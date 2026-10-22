@@ -30,7 +30,9 @@ import { SupabaseValidatorsRepository } from "@/lib/repositories/supabase/valida
 vi.mock("server-only", () => ({}));
 
 type ScriptedOutcome =
-  PostgrestResultLike | { throws: unknown } | ((call: RecordedCall) => PostgrestResultLike);
+  | PostgrestResultLike
+  | { throws: unknown }
+  | ((call: RecordedCall) => PostgrestResultLike | Promise<PostgrestResultLike>);
 
 interface RecordedFilter {
   kind: "eq" | "in" | "order" | "limit" | "range";
@@ -1084,6 +1086,45 @@ describe("SupabaseValidationsRepository", () => {
 });
 
 describe("the coverage read a pool is measured with", () => {
+  it("loads independent filters concurrently with a bounded number of requests and stable results", async () => {
+    const ids = Array.from({ length: 1000 }, (_, index) =>
+      index < 800 ? `OD_${index + 1}` : `D_${index - 799}`,
+    );
+    const fake = createFakeClient();
+    const release: (() => void)[] = [];
+    let active = 0;
+    let peak = 0;
+    const backend = (call: RecordedCall) => {
+      active += 1;
+      peak = Math.max(peak, active);
+      const filter = call.filters.find((filter) => filter.kind === "in");
+      const id = (filter?.value as string[])[0];
+      return new Promise<PostgrestResultLike>((resolve) => {
+        release.push(() => {
+          active -= 1;
+          resolve(rows([{ ...VALIDATION_ROW, id: `res_${id}`, dataset_entry_id: id }], 1));
+        });
+      });
+    };
+    fake.enqueue(backend, backend, backend, backend, backend);
+    const pending = new SupabaseValidationsRepository(fake.client).listForEntries(ids);
+    await vi.waitFor(() => expect(fake.calls).toHaveLength(4));
+    // Complete the first window out of order; concatenation must still follow input filters.
+    for (const resolve of release.splice(0).reverse()) resolve();
+    await vi.waitFor(() => expect(fake.calls).toHaveLength(5));
+    release.splice(0).forEach((resolve) => resolve());
+    const found = await pending;
+
+    expect(peak).toBe(4);
+    expect(found.map((response) => response.datasetEntryId)).toEqual([
+      ids[0],
+      ids[200],
+      ids[400],
+      ids[600],
+      ids[800],
+    ]);
+  });
+
   it("reads each response once, in submission order with an id tie-breaker", async () => {
     const source = Array.from({ length: 2500 }, (_, index) => ({
       ...VALIDATION_ROW,
