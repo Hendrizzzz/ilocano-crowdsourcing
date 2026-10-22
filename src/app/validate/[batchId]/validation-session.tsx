@@ -23,7 +23,8 @@ import {
   type SaveQueue,
   type SaveQueueSnapshot,
 } from "@/lib/validation/save-queue";
-import { mintBeaconId, postOpsBeacon } from "@/lib/validation/ops-beacon-client";
+import { postOpsBeacon } from "@/lib/validation/ops-beacon-client";
+import { readStoredValidatorId } from "@/lib/validators/browser-identity";
 import type { ValidationResponseInput } from "@/schemas/validation";
 import type { AllocatedEntry } from "@/schemas/batch";
 
@@ -156,9 +157,13 @@ type CheckpointState =
  * server but parked locally is retried from its retained payload, and anything still
  * missing afterwards is an actionable block, never an enabled control.
  */
-async function runCheckpointPass(queue: SaveQueue, batchId: string): Promise<CheckpointState> {
+async function runCheckpointPass(
+  queue: SaveQueue,
+  batchId: string,
+  activeAttemptId: string | null,
+): Promise<CheckpointState> {
   await queue.drain();
-  const first = await verifyBatchResponsesAction({ batchId });
+  const first = await verifyBatchResponsesAction({ batchId, activeAttemptId });
   if (first.status === "failed") {
     return { kind: "blocked", message: first.reason };
   }
@@ -174,7 +179,7 @@ async function runCheckpointPass(queue: SaveQueue, batchId: string): Promise<Che
     queue.retry(placement.datasetEntryId);
   }
   await queue.drain();
-  const second = await verifyBatchResponsesAction({ batchId });
+  const second = await verifyBatchResponsesAction({ batchId, activeAttemptId });
   if (second.status === "failed") {
     return { kind: "blocked", message: second.reason };
   }
@@ -190,7 +195,10 @@ function emptySnapshot(): SaveQueueSnapshot {
  * arrive as `persistence` results, so the queue's contract ("submit must not throw")
  * holds even when the network does not.
  */
-async function postQueuedSave(item: QueuedSave): Promise<SubmitValidationResult> {
+async function postQueuedSave(
+  item: QueuedSave,
+  activeAttemptId: string | null,
+): Promise<SubmitValidationResult> {
   let response: Response;
   try {
     response = await fetch("/api/validation-responses", {
@@ -198,6 +206,7 @@ async function postQueuedSave(item: QueuedSave): Promise<SubmitValidationResult>
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         batchId: item.batchId,
+        activeAttemptId,
         datasetEntryId: item.datasetEntryId,
         response: item.payload,
       }),
@@ -248,6 +257,7 @@ async function postQueuedSave(item: QueuedSave): Promise<SubmitValidationResult>
 }
 
 export function ValidationSessionRunner({ locale, initial }: ValidationSessionRunnerProps) {
+  const [activeAttemptId] = useState(readStoredValidatorId);
   const t = translatorFor(locale);
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -332,16 +342,20 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
   const queueRef = useRef<SaveQueue | null>(null);
   if (queueRef.current === null) {
     queueRef.current = createSaveQueue({
-      submit: (item: QueuedSave) => postQueuedSave(item),
+      submit: (item: QueuedSave) => postQueuedSave(item, activeAttemptId),
       notify: (next: SaveQueueSnapshot) => {
         setSnapshot(next);
       },
       // Retry-exhaustion beacon: when a transient failure outlasts the bounded attempts,
-      // the parked entry stays resumable AND one nonce-only POST leaves for the operational
+      // the parked entry stays resumable AND one owned-placement POST leaves for the operational
       // counter. Floated on purpose (`void`): the beacon never throws and answers nothing
       // the session renders, so awaiting it would hold the park path for no reason.
-      onExhausted: () => {
-        void postOpsBeacon(mintBeaconId());
+      onExhausted: (item) => {
+        void postOpsBeacon({
+          activeAttemptId,
+          batchId: item.batchId,
+          datasetEntryId: item.datasetEntryId,
+        });
       },
     });
   }
@@ -360,7 +374,11 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
     // A rejection here is a transport failure, not a result: the prefetch is simply unavailable
     // and the submit path falls back to confirm-then-navigate. Swallowed deliberately — there is
     // no entry to attribute it to and nothing to render from it.
-    void requestNextEntryAction({ batchId: initial.batchId, position: requestedPosition })
+    void requestNextEntryAction({
+      batchId: initial.batchId,
+      position: requestedPosition,
+      activeAttemptId,
+    })
       .then((result) => {
         if (discarded || result.status === "failed") return;
         if (result.status === "finished" || result.position <= requestedPosition) {
@@ -382,7 +400,7 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
     // `locale` is deliberately not a dependency: an unrelated render must not prefetch another
     // entry. (No disable directive: the effect body references no locale value, so there is
     // nothing for exhaustive-deps to ask for.)
-  }, [initial.batchId, view.position, phase]);
+  }, [initial.batchId, view.position, phase, activeAttemptId]);
 
   /**
    * While anything is unconfirmed, leaving loses work. The warning is removed the moment the
@@ -420,7 +438,7 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
     async function pass(): Promise<void> {
       const queue = queueRef.current;
       if (queue === null) return;
-      const verdict = await runCheckpointPass(queue, initial.batchId);
+      const verdict = await runCheckpointPass(queue, initial.batchId, activeAttemptId);
       if (cancelled) return;
       setCheckpoint(verdict);
     }
@@ -429,7 +447,7 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
     return () => {
       cancelled = true;
     };
-  }, [phase, initial.batchId]);
+  }, [phase, initial.batchId, activeAttemptId]);
 
   /**
    * Complete a held advance: the view is still on an entry it already submitted, and that
@@ -617,7 +635,9 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
                     void (async () => {
                       const queue = queueRef.current;
                       if (queue === null) return;
-                      setCheckpoint(await runCheckpointPass(queue, initial.batchId));
+                      setCheckpoint(
+                        await runCheckpointPass(queue, initial.batchId, activeAttemptId),
+                      );
                     })();
                   }}
                 >

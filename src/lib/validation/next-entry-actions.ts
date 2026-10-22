@@ -1,4 +1,7 @@
 "use server";
+import { headers } from "next/headers";
+import { resolveOriginKey } from "@/lib/admin/origin";
+import { sharedPublicThrottle } from "@/lib/security/public-throttle";
 
 import { ServerEnvError, getServerEnv } from "@/lib/env/server";
 import { createSupabaseRepositories } from "@/lib/repositories/supabase";
@@ -33,7 +36,12 @@ function logForOperator(message: string, error: unknown): void {
 
 export async function requestNextEntryAction(raw: unknown): Promise<RequestNextEntryResult> {
   try {
-    return await runRequestNextEntry(raw, nextEntryDependencies());
+    const deps = nextEntryDependencies();
+    const jar = await headers();
+    return await runRequestNextEntry(raw, deps, {
+      throttle: sharedPublicThrottle,
+      originKey: resolveOriginKey((name) => jar.get(name)),
+    });
   } catch (error) {
     if (error instanceof ServerEnvError) {
       logForOperator("next entry requested with no database configured", error);

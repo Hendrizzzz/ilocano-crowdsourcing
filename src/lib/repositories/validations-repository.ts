@@ -17,7 +17,7 @@ export type SubmitResponseOutcome =
     }
   | {
       readonly status: "refused";
-      readonly reason: "unknown_batch" | "not_in_batch" | "consent_required";
+      readonly reason: "unknown_batch" | "not_in_batch" | "consent_required" | "throttled";
     };
 
 /**
@@ -28,6 +28,9 @@ export type SubmitResponseOutcome =
  * minted by the server before the call; the browser never supplies them.
  */
 export interface SubmitResponseInput {
+  readonly activeAttemptId: string;
+  readonly originDigest?: string;
+  readonly actorDigest?: string;
   readonly responseId: string;
   readonly batchId: string;
   readonly datasetEntryId: DatasetEntryId;

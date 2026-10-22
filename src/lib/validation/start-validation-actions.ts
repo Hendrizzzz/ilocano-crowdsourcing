@@ -6,7 +6,7 @@ import { resolveOriginKey } from "@/lib/admin/origin";
 import { ServerEnvError, getServerEnv } from "@/lib/env/server";
 import { createSupabaseRepositories } from "@/lib/repositories/supabase";
 import { allocationConfigSchema } from "@/schemas/batch";
-import { sharedPublicThrottle } from "@/lib/validators/public-throttle";
+import { sharedPublicThrottle } from "@/lib/security/public-throttle";
 
 import { defaultBatch } from "@/lib/allocation/allocate-batch";
 import { runStartValidation, type StartValidationOutcome } from "./start-validation-core";

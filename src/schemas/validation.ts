@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_RESEARCH_TEXT_CHARACTERS } from "@/lib/security/limits";
 
 import { normalizeResearchText } from "@/lib/domain/text";
 import {
@@ -108,7 +109,27 @@ function applyValidationIntegrityRules(
 }
 
 export const validationResponseInputSchema = z
-  .strictObject(validationResponseInputFields)
+  .strictObject({
+    ...validationResponseInputFields,
+    correctedInstruction: z
+      .string()
+      .max(MAX_RESEARCH_TEXT_CHARACTERS)
+      .pipe(nonBlankResearchTextFieldSchema)
+      .nullable()
+      .optional(),
+    englishTranslation: z
+      .string()
+      .max(MAX_RESEARCH_TEXT_CHARACTERS)
+      .pipe(nonBlankResearchTextFieldSchema)
+      .nullable()
+      .optional(),
+    filipinoTranslation: z
+      .string()
+      .max(MAX_RESEARCH_TEXT_CHARACTERS)
+      .pipe(nonBlankResearchTextFieldSchema)
+      .nullable()
+      .optional(),
+  })
   .superRefine(applyValidationIntegrityRules);
 
 export const validationResponseSchema = z

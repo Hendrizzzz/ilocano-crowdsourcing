@@ -5,7 +5,9 @@ import type { OperationalSignal } from "@/lib/ops/monitoring";
 import { safeRecordOperationalSignal } from "@/lib/ops/recorder";
 import { createSupabaseRepositories } from "@/lib/repositories/supabase";
 import { runSubmitResponse } from "@/lib/validation/submit-response-core";
-import { sharedPublicThrottle } from "@/lib/validators/public-throttle";
+import { publicRateDigest, sharedPublicThrottle } from "@/lib/security/public-throttle";
+import { MAX_VALIDATION_BODY_BYTES } from "@/lib/security/limits";
+import { readBoundedJson, RequestBodyTooLarge } from "@/lib/server/bounded-json";
 
 /**
  * The background response write: `POST /api/validation-responses`.
@@ -14,14 +16,16 @@ import { sharedPublicThrottle } from "@/lib/validators/public-throttle";
  * all live in `runSubmitResponse`, which is unit-tested with fakes; this handler supplies
  * the real environment, repositories, and clock, then translates the verdict into a
  * response. One versioned function call per request, service-role only — the browser
- * never sees a credential and never supplies validator id, response id, timestamps, or
- * batch ownership.
+ * never sees a privileged credential. It supplies existing attempt proof, which is checked
+ * against stored ownership; response attribution, ids, and timestamps remain authoritative.
  */
 export async function POST(request: Request): Promise<Response> {
   let raw: unknown;
   try {
-    raw = await request.json();
-  } catch {
+    raw = await readBoundedJson(request, MAX_VALIDATION_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLarge)
+      return json({ status: "failed", reason: "invalid" }, 413);
     return json({ status: "failed", reason: "invalid" }, 400);
   }
 
@@ -46,13 +50,23 @@ export async function POST(request: Request): Promise<Response> {
         validations: repositories.validations,
         now: () => new Date(),
       },
-      // Paced per origin plus per batch capability, after parsing and before
-      // the RPC. `request.headers` is read directly — no `next/headers`
-      // needed in a Route Handler — and the raw value is hashed inside the
-      // throttle, never stored or logged.
+      // Shared origin/attempt quotas execute inside the save RPC, without another
+      // network round trip. Only HMAC digests enter security metadata.
       {
         throttle: sharedPublicThrottle,
         originKey: resolveOriginKey((name) => request.headers.get(name)),
+        persistenceRateKeys: {
+          origin: publicRateDigest(
+            "origin",
+            resolveOriginKey((name) => request.headers.get(name)),
+          ),
+          actor: publicRateDigest(
+            "actor",
+            typeof raw === "object" && raw !== null && "activeAttemptId" in raw
+              ? String(raw.activeAttemptId)
+              : "invalid",
+          ),
+        },
         log: (line) => console.info(`[sadino:abuse] ${line}`),
       },
     );

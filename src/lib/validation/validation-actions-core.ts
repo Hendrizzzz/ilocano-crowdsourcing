@@ -1,5 +1,6 @@
 import { hasCurrentConsent } from "@/lib/validators/consent";
 import { z } from "zod";
+import { anonymousValidatorIdSchema } from "@/schemas/validator";
 
 import { createValidationResponseId } from "@/lib/domain/validation-response-id";
 import {
@@ -68,6 +69,7 @@ import {
  * whose values happened not to matter.
  */
 const submitValidationIntentSchema = z.strictObject({
+  activeAttemptId: anonymousValidatorIdSchema,
   batchId: validationBatchIdSchema,
   datasetEntryId: datasetEntryIdSchema,
   response: validationResponseInputSchema,
@@ -255,7 +257,8 @@ export async function runSubmitValidation(
 
   try {
     const batch = await deps.batches.findById(intent.batchId);
-    if (batch === null) return { status: "failed", reason: "unknown_batch" };
+    if (batch === null || batch.validatorId !== intent.activeAttemptId)
+      return { status: "failed", reason: "unknown_batch" };
 
     // Membership, not selection: the batch's own recorded placements decide which entries this
     // response may be filed against, and nothing in the payload participates in that decision.

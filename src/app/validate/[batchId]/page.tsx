@@ -12,7 +12,7 @@ import type {
   ValidationSessionOutcome,
 } from "@/lib/validation/session";
 import { openOwnedValidationSession, sessionDependencies } from "@/lib/validation/session-service";
-import { sharedPublicThrottle } from "@/lib/validators/public-throttle";
+import { sharedPublicThrottle } from "@/lib/security/public-throttle";
 
 import { OwnedSessionGate } from "./owned-session-gate";
 

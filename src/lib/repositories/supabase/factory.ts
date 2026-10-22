@@ -11,6 +11,7 @@ import { SupabaseOperationalEventsRepository } from "./operational-events";
 import { SupabaseSignInAttemptsRepository } from "./sign-in-attempts";
 import { SupabaseValidationsRepository } from "./validations";
 import { SupabaseValidatorsRepository } from "./validators";
+import { SupabaseSecurityRepository } from "./security";
 
 /**
  * Constructs the five Supabase-backed repositories over the privileged client.
@@ -170,6 +171,7 @@ export function createSupabaseRepositories(
 ) {
   const client = asNarrowClient(admin);
   return {
+    security: new SupabaseSecurityRepository(client),
     datasetEntries: new SupabaseDatasetEntriesRepository(client),
     validators: new SupabaseValidatorsRepository(client),
     validations: new SupabaseValidationsRepository(client),

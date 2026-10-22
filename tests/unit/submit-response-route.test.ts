@@ -46,6 +46,11 @@ vi.mock("@/lib/repositories/supabase", () => ({
   }),
 }));
 
+vi.mock("@/lib/security/public-throttle", () => ({
+  sharedPublicThrottle: { check: async () => true },
+  publicRateDigest: () => "a".repeat(64),
+}));
+
 import { POST } from "@/app/api/validation-responses/route";
 
 const BATCH_ID = "VAL_a81d92c1-2026-09-30T20:14:03.117Z";
@@ -60,6 +65,7 @@ function request(body: unknown): Request {
 
 function validBody() {
   return {
+    activeAttemptId: "VAL_a81d92c1",
     batchId: BATCH_ID,
     datasetEntryId: "OD_1",
     response: { evaluation: "correct_natural" },
@@ -93,7 +99,11 @@ describe("POST /api/validation-responses", () => {
     // Exactly one RPC, and the browser's bytes never carried ownership: no validator id,
     // no response id, no timestamps in what the handler forwarded.
     expect(h.submitCalls).toHaveLength(1);
-    expect(h.submitCalls[0]).toMatchObject({ batchId: BATCH_ID, datasetEntryId: "OD_1" });
+    expect(h.submitCalls[0]).toMatchObject({
+      activeAttemptId: "VAL_a81d92c1",
+      batchId: BATCH_ID,
+      datasetEntryId: "OD_1",
+    });
     expect(h.submitCalls[0]).not.toHaveProperty("validatorId");
   });
 
@@ -131,6 +141,7 @@ describe("POST /api/validation-responses", () => {
     h.submitScript.length = 0;
 
     const { status, json } = await post({
+      activeAttemptId: "VAL_a81d92c1",
       batchId: BATCH_ID,
       datasetEntryId: "OD_1",
       response: { evaluation: "incorrect" },
@@ -183,36 +194,20 @@ describe("POST /api/validation-responses", () => {
     h.envAvailable = true;
   });
 
-  it("answers 429 for a paced save with zero RPCs, so the client waits and retries", async () => {
+  it("maps the atomic save RPC's shared quota refusal to 429", async () => {
     h.envAvailable = true;
     h.submitCalls.length = 0;
     h.submitScript.length = 0;
-
-    // A batch id no other test uses: the route paces per batch capability, so
-    // this burst measures exactly thirty allowed saves and one refusal without
-    // sharing budget with the tests above.
-    const pacedBatchId = "VAL_a81d92c1-2026-09-30T20:14:04.117Z";
-    const pacedBody = () => ({ ...validBody(), batchId: pacedBatchId });
-
-    // Thirty saves against one batch capability fit; the thirty-first is refused
-    // before any RPC, and the route answers 429 — never 503, nothing is broken.
-    for (let n = 0; n < 30; n += 1) {
-      h.submitScript.push(async () => ({
-        status: "recorded",
-        responseId: `rsp_${n}`,
-        reservationReleased: true,
-      }));
-    }
-    for (let n = 0; n < 30; n += 1) {
-      const { status } = await post(pacedBody());
-      expect(status).toBe(200);
-    }
-    expect(h.submitCalls).toHaveLength(30);
-
-    const refused = await post(pacedBody());
+    h.submitScript.push(async () => ({ status: "refused", reason: "throttled" }));
+    const refused = await post(validBody());
     expect(refused.status).toBe(429);
     expect(refused.json).toEqual({ status: "failed", reason: "throttled" });
-    expect(h.submitCalls).toHaveLength(30);
+    expect(h.submitCalls).toHaveLength(1);
+    expect(h.submitCalls[0]).toMatchObject({
+      activeAttemptId: "VAL_a81d92c1",
+      originDigest: "a".repeat(64),
+      actorDigest: "a".repeat(64),
+    });
   });
 
   it("never caches: the answer is private and unrepeatable", async () => {
@@ -248,6 +243,7 @@ describe("POST /api/validation-responses", () => {
     });
     try {
       const { status } = await post({
+        activeAttemptId: "VAL_a81d92c1",
         batchId: BATCH_ID,
         datasetEntryId: "OD_1",
         response: {

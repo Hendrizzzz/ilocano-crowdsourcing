@@ -224,7 +224,7 @@ describe("the service-role credential has exactly one construction site", () => 
     expect(serviceRoleReaders).toContain("lib/supabase/admin.ts");
   });
 
-  it("closes the path from the variable to the client: two modules read it, and neither constructs anything", () => {
+  it("closes credential reads to validation, client construction, and server-only rate-key HMAC", () => {
     // `lib/env/server.ts` VALIDATES the credential and `lib/supabase/admin.ts` passes it on. The
     // third module in the chain — the one that builds the client — must not appear here, because it
     // is handed a value rather than obtaining one.
@@ -233,7 +233,11 @@ describe("the service-role credential has exactly one construction site", () => 
     // `admin-client.ts` started importing `@/lib/env/server` to read the key itself, the count would
     // rise to three and this test would name it; and if a fourth module gained the reading without
     // being wired up, this test would fail before the wiring could be.
-    expect(serviceRoleReaders).toEqual(["lib/env/server.ts", "lib/supabase/admin.ts"]);
+    expect(serviceRoleReaders).toEqual([
+      "lib/env/server.ts",
+      "lib/security/public-throttle.ts",
+      "lib/supabase/admin.ts",
+    ]);
 
     // And neither reader constructs a client, or the count above would not be the whole story.
     for (const reader of serviceRoleReaders) {

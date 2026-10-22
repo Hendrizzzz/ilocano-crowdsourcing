@@ -1,4 +1,7 @@
 "use server";
+import { headers } from "next/headers";
+import { resolveOriginKey } from "@/lib/admin/origin";
+import { sharedPublicThrottle } from "@/lib/security/public-throttle";
 
 import { ServerEnvError, getServerEnv } from "@/lib/env/server";
 import { createSupabaseRepositories } from "@/lib/repositories/supabase";
@@ -17,7 +20,12 @@ export async function verifyBatchResponsesAction(raw: unknown): Promise<VerifyBa
     getServerEnv();
     const { batches, validations } = createSupabaseRepositories();
     const startedMs = Date.now();
-    const result = await runVerifyBatchResponses(raw, { batches, validations });
+    const jar = await headers();
+    const result = await runVerifyBatchResponses(
+      raw,
+      { batches, validations },
+      { throttle: sharedPublicThrottle, originKey: resolveOriginKey((name) => jar.get(name)) },
+    );
     // Operator timing only: verdict and duration. Never entry ids, validator ids, or
     // response text — the missing placements travel back to the checkpoint caller in the
     // result, never into the log.

@@ -16,6 +16,8 @@ const h = vi.hoisted(() => ({
   envAvailable: true,
   recordCalls: [] as Array<{ signal: string; windowStart: Date; dedupeKey?: string }>,
   failRecord: false,
+  allowed: true,
+  owner: "VAL_a81d92c1",
 }));
 
 vi.mock("@/lib/env/server", async (importOriginal) => {
@@ -33,6 +35,9 @@ vi.mock("@/lib/env/server", async (importOriginal) => {
 
 vi.mock("@/lib/repositories/supabase", () => ({
   createSupabaseRepositories: () => ({
+    batches: {
+      findById: async () => ({ validatorId: h.owner, entries: [{ datasetEntryId: "D_1" }] }),
+    },
     operationalEvents: {
       recordEvent: async (signal: string, windowStart: Date, dedupeKey?: string) => {
         if (h.failRecord) throw new Error("counter down");
@@ -51,9 +56,14 @@ vi.mock("@/lib/ops/dispatch", async (importOriginal) => {
   return { ...original, getOpsWebhookUrl: () => null };
 });
 
+vi.mock("@/lib/security/public-throttle", () => ({
+  sharedPublicThrottle: { check: async () => h.allowed },
+}));
+
 import { POST } from "@/app/api/ops-beacon/route";
 
-const BEACON_ID = "AbCdefGHIJklmnOPqrstuv";
+const BEACON_ID = "VAL_a81d92c1";
+const CONTEXT = { activeAttemptId: BEACON_ID, batchId: "BAT_01", datasetEntryId: "D_1" };
 
 function request(body: unknown): Request {
   return new Request("http://localhost/api/ops-beacon", {
@@ -72,13 +82,15 @@ async function post(body: unknown): Promise<{ status: number; json: unknown; tex
 function reset() {
   h.envAvailable = true;
   h.failRecord = false;
+  h.allowed = true;
+  h.owner = BEACON_ID;
   h.recordCalls.length = 0;
 }
 
 describe("POST /api/ops-beacon", () => {
-  it("records a well-shaped nonce as a digest and answers 200 without echoing it", async () => {
+  it("records an owned placement as a digest and answers 200 without echoing it", async () => {
     reset();
-    const { status, json, text } = await post({ beaconId: BEACON_ID });
+    const { status, json, text } = await post(CONTEXT);
 
     expect(status).toBe(200);
     expect(json).toEqual({ status: "recorded" });
@@ -113,7 +125,7 @@ describe("POST /api/ops-beacon", () => {
   it("still answers 200 when the recorder fails, because the beacon is diagnostic", async () => {
     reset();
     h.failRecord = true;
-    const { status, json } = await post({ beaconId: BEACON_ID });
+    const { status, json } = await post(CONTEXT);
     expect(status).toBe(200);
     expect(json).toEqual({ status: "recorded" });
   });
@@ -121,7 +133,7 @@ describe("POST /api/ops-beacon", () => {
   it("still answers 200 with no database configured, rather than a 500", async () => {
     reset();
     h.envAvailable = false;
-    const { status, json } = await post({ beaconId: BEACON_ID });
+    const { status, json } = await post(CONTEXT);
     expect(status).toBe(200);
     expect(json).toEqual({ status: "recorded" });
     expect(h.recordCalls).toHaveLength(0);

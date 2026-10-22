@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { anonymousValidatorIdSchema } from "@/schemas/validator";
+import type { SubmitThrottleContext } from "./submit-response-core";
 
 import {
   isRepositoryError,
@@ -46,6 +48,7 @@ import { resolveSessionEntry } from "./session";
  * request whose values happened not to matter.
  */
 const requestNextEntryIntentSchema = z.strictObject({
+  activeAttemptId: anonymousValidatorIdSchema,
   batchId: validationBatchIdSchema,
   /** The position currently on screen. The server resolves the entry after it. */
   position: batchEntryPositionSchema,
@@ -87,7 +90,7 @@ export type RequestNextEntryResult =
   | { readonly status: "finished" }
   | {
       readonly status: "failed";
-      readonly reason: "invalid" | "not_configured" | "unknown_batch" | "persistence";
+      readonly reason: "invalid" | "not_configured" | "unknown_batch" | "persistence" | "throttled";
     };
 
 export type RequestNextEntryFailureReason = Extract<
@@ -108,6 +111,7 @@ export type RequestNextEntryFailureReason = Extract<
 export async function runRequestNextEntry(
   raw: unknown,
   deps: NextEntryDependencies,
+  throttleContext?: SubmitThrottleContext,
 ): Promise<RequestNextEntryResult> {
   let intent: RequestNextEntryIntent;
   try {
@@ -120,8 +124,19 @@ export async function runRequestNextEntry(
   }
 
   try {
+    if (
+      throttleContext !== undefined &&
+      !(await throttleContext.throttle.check(
+        "next_entry",
+        throttleContext.originKey,
+        intent.activeAttemptId,
+      ))
+    ) {
+      return { status: "failed", reason: "throttled" };
+    }
     const batch = await deps.batches.findById(intent.batchId);
-    if (batch === null) return { status: "failed", reason: "unknown_batch" };
+    if (batch === null || batch.validatorId !== intent.activeAttemptId)
+      return { status: "failed", reason: "unknown_batch" };
 
     const completedEntryIds = new Set(
       await deps.validations.listEntryIdsForValidator(batch.validatorId),

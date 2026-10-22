@@ -65,6 +65,8 @@ export interface WebDownloadDependencies {
   readonly log: (line: string) => void;
   /** Test seam for the size bound; production never passes it. Defaults to `MAX_EXPORT_ZIP_BYTES`. */
   readonly maxBytes?: number;
+  /** Production checks a bounded SQL work estimate before loading research response text. */
+  readonly preflight?: () => Promise<boolean>;
 }
 
 export type WebDownloadResult =
@@ -95,6 +97,10 @@ export async function buildResearchDownload(
   });
   if (access.status === "refused") {
     return { status: "refused", message: RESEARCHER_REFUSAL_MESSAGE };
+  }
+
+  if (dependencies.preflight !== undefined && !(await dependencies.preflight())) {
+    return { status: "too_large", bytes: 0 };
   }
 
   const collected: string[] = [];

@@ -43,8 +43,6 @@ import type { OperationalEventsRepository } from "@/lib/repositories";
 /** Retention bound, in days: rows older than this are deleted best-effort on each call. */
 export const OPERATIONAL_RETENTION_DAYS = 30;
 
-const RETENTION_MS = OPERATIONAL_RETENTION_DAYS * 24 * 60 * 60 * 1000;
-
 /** Everything the recorder needs from the outside world, injected rather than reached for. */
 export interface OperationalRecorderDeps {
   /** The durable counter. The only persistence this module touches. */
@@ -74,11 +72,6 @@ export async function recordOperationalSignal(
     const digest =
       dedupeMaterial === undefined ? undefined : buildDedupeDigest(signal, dedupeMaterial);
     await deps.events.recordEvent(signal, window, digest);
-    try {
-      await deps.events.pruneBefore(new Date(at.getTime() - RETENTION_MS));
-    } catch (error) {
-      log("operational retention cleanup failed", error);
-    }
     const count = await deps.events.countForWindow(signal, window);
     if (!isBreach(signal, count)) return;
     if (await deps.events.hasDispatch(signal, window)) return;

@@ -21,6 +21,7 @@ const runRequestNextEntry = vi.fn();
 vi.spyOn(console, "error").mockImplementation(() => undefined);
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 
 vi.mock("@/lib/env/server", () => ({
   getServerEnv: () => getServerEnv(),
@@ -82,7 +83,11 @@ describe("requestNextEntryAction", () => {
 
     expect(result).toEqual({ status: "finished" });
     expect(runRequestNextEntry).toHaveBeenCalledTimes(1);
-    expect(runRequestNextEntry).toHaveBeenCalledWith(raw, expect.anything());
+    expect(runRequestNextEntry).toHaveBeenCalledWith(
+      raw,
+      expect.anything(),
+      expect.objectContaining({ throttle: expect.anything() }),
+    );
   });
 
   it("reports persistence when the core is never reached because something else threw", async () => {

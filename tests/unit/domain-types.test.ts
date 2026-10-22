@@ -473,13 +473,13 @@ describe("the continue intent exposes no client-asserted completion field", () =
  * below in the same form as every other one in this file, so it cannot rot into an unused directive.
  */
 describe("the validation submit intent exposes no client-authoritative field", () => {
-  it("has exactly a batch, an entry, and a response, and no fourth key", () => {
+  it("has exactly ownership proof, a batch, an entry, and a response", () => {
     // This runtime expectation cannot fail on its own and is not what pins the property — the
     // declaration is. It exists so the alias is evaluated at all, which is the difference between a
     // working pin and a vacuous one.
     const assertion: KeySetIsExactly<
       SubmitValidationIntent,
-      "batchId" | "datasetEntryId" | "response"
+      "activeAttemptId" | "batchId" | "datasetEntryId" | "response"
     > = true;
     expect(assertion).toBe(true);
   });

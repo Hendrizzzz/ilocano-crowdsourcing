@@ -19,7 +19,7 @@ import {
   type ResumeActionResult,
   type ResumeThrottleContext,
 } from "./onboarding-actions-core";
-import { sharedPublicThrottle } from "./public-throttle";
+import { sharedPublicThrottle } from "@/lib/security/public-throttle";
 
 /**
  * The public Server Actions for onboarding.
