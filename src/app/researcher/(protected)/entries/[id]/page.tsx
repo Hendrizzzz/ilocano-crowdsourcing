@@ -3,18 +3,17 @@ import { notFound } from "next/navigation";
 import { SignOutButton } from "@/app/researcher/sign-out-button";
 import { EntryReviewView } from "@/app/researcher/(protected)/entries/[id]/entry-review";
 import { loadEntryReview } from "@/lib/admin/dashboard";
+import { requireResearcherAccess } from "@/lib/admin/require-access";
 import { createSupabaseRepositories } from "@/lib/repositories/supabase";
 
 /**
  * Per-entry inspection for researchers.
  *
- * Authorization comes from the guarded layout above; absence is handled HERE, with `notFound()`,
- * because only this route knows the entry does not exist. A refusal (no session) and an absence
- * (no such entry) must stay distinguishable per the access spec, and the layout already refuses
- * before this component runs — so reaching `notFound()` means "authorized but absent", never
- * "refused".
+ * Check authorization before data access as well as in the layout: pages and layouts can render
+ * in parallel. Only an authorized request may test whether an entry exists with `notFound()`.
  */
 export default async function EntryReviewPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireResearcherAccess();
   const { id } = await params;
   const { datasetEntries, validators, validations } = createSupabaseRepositories();
   const review = await loadEntryReview({ entries: datasetEntries, validations, validators }, id);

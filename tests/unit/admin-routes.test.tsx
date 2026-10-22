@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { DatasetEntry } from "@/schemas/dataset";
@@ -9,6 +9,8 @@ import type { ValidationResponse } from "@/schemas/validation";
 import type { AnonymousValidatorId } from "@/schemas/validator";
 
 vi.mock("server-only", () => ({}));
+// This suite renders authorized content; the data-boundary refusal is tested separately.
+vi.mock("@/lib/admin/require-access", () => ({ requireResearcherAccess: async () => {} }));
 
 /**
  * Records what the stubbed `redirect` was asked for, rather than navigating.
@@ -516,7 +518,9 @@ describe("the protected home page renders the dashboard from its repositories", 
   let html: string;
 
   beforeAll(async () => {
-    html = await renderAsync(ProtectedHome);
+    const stream = await renderToReadableStream(await ProtectedHome());
+    await stream.allReady;
+    html = await new Response(stream).text();
   });
 
   it("has one top-level heading and a sign-out control", () => {

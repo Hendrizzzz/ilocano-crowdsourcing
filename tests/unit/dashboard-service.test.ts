@@ -154,6 +154,23 @@ function repositories(): DashboardRepositories {
 }
 
 describe("loadDashboardOverview", () => {
+  it("starts independent attempt reads while the active dataset is still loading", async () => {
+    const repos = repositories();
+    let releaseEntries!: (entries: DatasetEntry[]) => void;
+    repos.entries.listAllActive = () =>
+      new Promise((resolve) => {
+        releaseEntries = resolve;
+      });
+    const authors = vi.spyOn(repos.validations, "listAllValidatorIds");
+    const enrolled = vi.spyOn(repos.validators, "listAllIds");
+    const overview = loadDashboardOverview(repos);
+
+    expect(authors).toHaveBeenCalledOnce();
+    expect(enrolled).toHaveBeenCalledOnce();
+    releaseEntries(ENTRIES);
+    expect((await overview).totalResponses).toBe(RESPONSES.length);
+  });
+
   it("computes every approved figure from the fixture's hand-counted values", async () => {
     const overview = await loadDashboardOverview(repositories());
 

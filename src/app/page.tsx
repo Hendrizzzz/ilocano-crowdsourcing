@@ -44,7 +44,7 @@ export default async function HomePage() {
           </section>
 
           {/* Panels ------------------------------------------------------- */}
-          <section className="pt-6 pb-12" aria-labelledby="what-to-expect">
+          <section className="pt-12 pb-12 sm:pt-16" aria-labelledby="what-to-expect">
             <h2 id="what-to-expect" className="text-title">
               {t("landing.expectations.heading")}
             </h2>

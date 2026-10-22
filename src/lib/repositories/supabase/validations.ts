@@ -58,6 +58,7 @@ const ENTRY_ID_COLUMN = "dataset_entry_id";
 const RESPONSE_PAGE_SIZE = 1000;
 
 const FILTER_VALUE_CHUNK_SIZE = 200;
+const RESPONSE_CHUNK_CONCURRENCY = 4;
 
 function toDomain(
   row: Record<string, unknown>,
@@ -242,9 +243,17 @@ export class SupabaseValidationsRepository implements ValidationsRepository {
     // list itself is bounded per request. 200 ids keep the URL to a few kilobytes; the per-chunk
     // count below is independent per chunk, so chunking changes no semantics.
     const collected: Record<string, unknown>[] = [];
-    for (let start = 0; start < entryIds.length; start += FILTER_VALUE_CHUNK_SIZE) {
-      const chunk = entryIds.slice(start, start + FILTER_VALUE_CHUNK_SIZE);
-      collected.push(...(await this.listForEntriesChunk(chunk)));
+    const windowSize = FILTER_VALUE_CHUNK_SIZE * RESPONSE_CHUNK_CONCURRENCY;
+    for (let start = 0; start < entryIds.length; start += windowSize) {
+      const window = entryIds.slice(start, start + windowSize);
+      const chunks = [];
+      for (let offset = 0; offset < window.length; offset += FILTER_VALUE_CHUNK_SIZE) {
+        chunks.push(window.slice(offset, offset + FILTER_VALUE_CHUNK_SIZE));
+      }
+      // Independent ID filters can load together. Bound database pressure and preserve input
+      // chunk order via Promise.all; each chunk still pages sequentially in its unique order.
+      const responses = await Promise.all(chunks.map((chunk) => this.listForEntriesChunk(chunk)));
+      for (const chunkRows of responses) collected.push(...chunkRows);
     }
 
     return collected.map((row, index) =>
