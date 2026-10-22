@@ -65,8 +65,11 @@ export async function POST(request: Request): Promise<Response> {
           ),
           actor: publicRateDigest(
             "actor",
-            typeof raw === "object" && raw !== null && "activeAttemptId" in raw
-              ? String(raw.activeAttemptId)
+            typeof raw === "object" &&
+              raw !== null &&
+              "activeAttemptId" in raw &&
+              typeof raw.activeAttemptId === "string"
+              ? raw.activeAttemptId
               : "invalid",
           ),
         },

@@ -78,6 +78,17 @@ async function post(body: unknown): Promise<{ status: number; json: unknown }> {
 }
 
 describe("POST /api/validation-responses", () => {
+  it("rejects object-valued proof without coercion or a persistence diagnostic", async () => {
+    h.envAvailable = true;
+    h.submitCalls.length = 0;
+    h.submitScript.length = 0;
+    const result = await post({
+      ...validBody(),
+      activeAttemptId: { toString: "invalid", valueOf: "invalid" },
+    });
+    expect(result.status).toBe(400);
+    expect(h.submitCalls).toEqual([]);
+  });
   it("persists through one RPC and answers 200 with the recorded verdict", async () => {
     h.envAvailable = true;
     h.submitCalls.length = 0;
