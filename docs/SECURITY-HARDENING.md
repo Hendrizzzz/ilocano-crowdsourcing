@@ -43,7 +43,8 @@ operational rows for each event. No research records are swept.
 ## Deployment and verification
 
 Apply `supabase/migrations/20261022160000_public_validation_security.sql` and then
-`supabase/migrations/20261022161000_retire_weak_attempt_capabilities.sql` before deploying
+`supabase/migrations/20261022161000_retire_weak_attempt_capabilities.sql` and
+`supabase/migrations/20261022162000_operational_cleanup_index.sql` before deploying
 the matching application. It adds service-role-only functions and RLS-protected security
 tables. Historical migrations are unchanged. Submission v4 wraps the existing v3 research
 integrity, consent, idempotency and reservation behavior inside the same RPC, adding
