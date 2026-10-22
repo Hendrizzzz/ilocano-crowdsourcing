@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { MAX_EXPORT_WORK_BYTES } from "@/lib/security/limits";
 import { applyMigrations, applyMigrationsUntil, applyMigrationByName } from "./support/migrations";
 import {
   asRole,
@@ -79,6 +80,39 @@ beforeEach(async () => {
 });
 
 describe("public validation security over real PostgreSQL", () => {
+  it("allows a full study with pooled judgment, English and Filipino responses", async () => {
+    await query(
+      db,
+      `insert into validators(id,ilocano_proficiency,consent_version,consent_accepted_at) select 'VAL_'||lpad(n::text,32,'0'),'fluent','2026-10-22-v2',now() from generate_series(1,3) n`,
+    );
+    await query(
+      db,
+      `insert into dataset_entries(id,category,instruction,source_payload)
+      select prefix||'_'||n,'destination_only',repeat('Navigation sentence. ',6),'{}'::jsonb
+      from (values ('D'),('DT'),('OD'),('ODT'),('CPE'),('DTM')) p(prefix) cross join generate_series(1,800) n`,
+    );
+    await query(
+      db,
+      `insert into validation_batches(id,validator_id,created_at) select 'B_'||n,'VAL_'||lpad(n::text,32,'0'),now() from generate_series(1,3) n`,
+    );
+    await query(
+      db,
+      `insert into validations(id,validator_id,dataset_entry_id,batch_id,evaluation,english_translation,filipino_translation)
+      select 'R_'||e.id||'_'||n,'VAL_'||lpad(n::text,32,'0'),e.id,'B_'||n,'correct_natural',
+      case when n=2 then repeat('English translation. ',6) else null end,
+      case when n=3 then repeat('Filipino translation. ',6) else null end
+      from dataset_entries e cross join generate_series(1,3) n`,
+    );
+    expect(
+      await query(db, `select research_export_within_budget_v1($1) allowed`, [
+        MAX_EXPORT_WORK_BYTES,
+      ]),
+    ).toEqual([{ allowed: true }]);
+    expect(await query(db, `select research_export_within_budget_v1(134217728) allowed`)).toEqual([
+      { allowed: false },
+    ]);
+    expect(await query(db, `select count(*)::int n from validations`)).toEqual([{ n: 14400 }]);
+  });
   it("refuses a short identity extracted from a historical batch URL even with current consent", async () => {
     await seed();
     await query(

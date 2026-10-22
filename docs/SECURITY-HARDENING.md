@@ -11,7 +11,7 @@ completion, the five-entry batch size, or the five export document formats.
    requests with missing or incorrect Content-Length. Invalid input is rejected, never
    truncated. Stored-row readers retain support for older oversized content. The SQL
    constraint is added NOT VALID so migration does not rewrite or remove existing data.
-   Authenticated web downloads check a conservative 128 MiB work estimate in PostgreSQL
+   Authenticated web downloads check a conservative 512 MiB work estimate in PostgreSQL
    before fetching response text or rendering ZIP documents. The existing operator export
    remains available for larger corpora.
 2. Response submission, next-entry prefetch and batch checkpoints require the existing
@@ -43,8 +43,9 @@ operational rows for each event. No research records are swept.
 ## Deployment and verification
 
 Apply `supabase/migrations/20261022160000_public_validation_security.sql` and then
-`supabase/migrations/20261022161000_retire_weak_attempt_capabilities.sql` and
-`supabase/migrations/20261022162000_operational_cleanup_index.sql` before deploying
+`supabase/migrations/20261022161000_retire_weak_attempt_capabilities.sql` then
+`supabase/migrations/20261022162000_operational_cleanup_index.sql`, and
+`supabase/migrations/20261022163000_research_export_work_budget.sql` before deploying
 the matching application. It adds service-role-only functions and RLS-protected security
 tables. Historical migrations are unchanged. Submission v4 wraps the existing v3 research
 integrity, consent, idempotency and reservation behavior inside the same RPC, adding
@@ -64,7 +65,7 @@ Never clear an unconfirmed queue as a workaround for an upgrade.
 
 The pre-migration hosted preflight found 4,800 entries and 116 responses. The longest
 stored correction was 70 characters; no stored research translations were present.
-The conservative web-export work estimate was 47,927,616 bytes, below 134,217,728.
+The conservative web-export work estimate was 47,927,616 bytes, below 536,870,912.
 These measurements describe this preflight, not a permanent dataset size guarantee.
 After migration, all six research-table checksums matched the preflight and all five
 repository-export documents were byte-identical. A negative-path SQL benchmark measured
@@ -79,3 +80,6 @@ expiry and cleanup, owner checks, retries, consent, optional translations, and R
 permissions. DOM tests exercise the existing optimistic save and retry experience.
 
 This scope does not include dependency upgrades from the separate advisory review.
+
+A capacity fixture with 4,800 entries and 14,400 ordinary pooled responses fits the export
+work guard. This is a capacity test, not a response-count requirement for collection.
