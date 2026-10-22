@@ -29,7 +29,8 @@ import { SupabaseValidationsRepository } from "@/lib/repositories/supabase/valid
 import { SupabaseValidatorsRepository } from "@/lib/repositories/supabase/validators";
 vi.mock("server-only", () => ({}));
 
-type ScriptedOutcome = PostgrestResultLike | { throws: unknown };
+type ScriptedOutcome =
+  PostgrestResultLike | { throws: unknown } | ((call: RecordedCall) => PostgrestResultLike);
 
 interface RecordedFilter {
   kind: "eq" | "in" | "order" | "limit" | "range";
@@ -88,6 +89,7 @@ function createFakeClient() {
         ),
       );
     }
+    if (typeof next === "function") return Promise.resolve(next(call));
     if ("throws" in next) return Promise.reject(next.throws);
     return Promise.resolve(next);
   };
@@ -201,6 +203,27 @@ const rows = (data: unknown[], count: number | null = null): PostgrestResultLike
   error: null,
   count,
 });
+
+// Model a legal backend that returns a different physical order for each page.
+// Only the requested ORDER BY keys constrain that order; timestamps may tie.
+function changingPhysicalOrder(source: readonly Record<string, unknown>[]) {
+  let request = 0;
+  return (call: RecordedCall): PostgrestResultLike => {
+    const physical = request++ % 2 === 0 ? [...source] : [...source].reverse();
+    const ordering = call.filters.filter((filter) => filter.kind === "order");
+    physical.sort((left, right) => {
+      for (const key of ordering) {
+        const a = String(left[key.column!]);
+        const b = String(right[key.column!]);
+        if (a !== b) return (a < b ? -1 : 1) * (key.ascending === false ? -1 : 1);
+      }
+      return 0;
+    });
+    const range = call.filters.find((filter) => filter.kind === "range");
+    if (range?.from === undefined || range.to === undefined) throw new Error("missing range");
+    return rows(physical.slice(range.from, range.to + 1), source.length);
+  };
+}
 
 const countOnly = (count: number | null): PostgrestResultLike => ({
   data: null,
@@ -593,6 +616,22 @@ describe("SupabaseDatasetEntriesRepository.listAllActive", () => {
       total,
     );
 
+  it("reads each entry once when physical row order changes between pages", async () => {
+    const source = Array.from({ length: 2500 }, (_, index) => ({
+      ...ENTRY_ROW,
+      id: canonicalId(index),
+      source_entry_id: (index % 800) + 1,
+    }));
+    const backend = changingPhysicalOrder(source);
+    const fake = createFakeClient();
+    fake.enqueue(backend, backend, backend);
+
+    const entries = await new SupabaseDatasetEntriesRepository(fake.client).listAllActive();
+
+    expect(entries.map((entry) => entry.id)).toEqual(source.map((entry) => entry.id).sort());
+    expect(new Set(entries.map((entry) => entry.id)).size).toBe(source.length);
+  });
+
   it("stitches pages into one pool and asks for the exact count on every page", async () => {
     const fake = createFakeClient();
     fake.enqueue(page(0, 999, 2500), page(1000, 1999, 2500), page(2000, 2499, 2500));
@@ -605,14 +644,17 @@ describe("SupabaseDatasetEntriesRepository.listAllActive", () => {
     expect(fake.calls.map((call) => call.filters)).toEqual([
       [
         { kind: "eq", column: "is_active", value: true },
+        { kind: "order", column: "id", ascending: true },
         { kind: "range", from: 0, to: 999 },
       ],
       [
         { kind: "eq", column: "is_active", value: true },
+        { kind: "order", column: "id", ascending: true },
         { kind: "range", from: 1000, to: 1999 },
       ],
       [
         { kind: "eq", column: "is_active", value: true },
+        { kind: "order", column: "id", ascending: true },
         { kind: "range", from: 2000, to: 2999 },
       ],
     ]);
@@ -1042,6 +1084,32 @@ describe("SupabaseValidationsRepository", () => {
 });
 
 describe("the coverage read a pool is measured with", () => {
+  it("reads each response once, in submission order with an id tie-breaker", async () => {
+    const source = Array.from({ length: 2500 }, (_, index) => ({
+      ...VALIDATION_ROW,
+      id: `res_${String(index).padStart(4, "0")}`,
+      // Reverse the time groups relative to ids; ties span page boundaries.
+      created_at: index < 1250 ? "2026-10-02T00:00:00.000Z" : ISO_UTC,
+    }));
+    const backend = changingPhysicalOrder(source);
+    const fake = createFakeClient();
+    fake.enqueue(backend, backend, backend);
+
+    const found = await new SupabaseValidationsRepository(fake.client).listForEntries(["OD_1"]);
+    const expectedIds = [...source.slice(1250), ...source.slice(0, 1250)].map((row) => row.id);
+
+    expect(found.map((response) => response.id)).toEqual(expectedIds);
+    expect(new Set(found.map((response) => response.id)).size).toBe(source.length);
+    for (const [index, call] of fake.calls.entries()) {
+      expect(call.filters).toEqual([
+        { kind: "in", column: "dataset_entry_id", value: ["OD_1"] },
+        { kind: "order", column: "created_at", ascending: true },
+        { kind: "order", column: "id", ascending: true },
+        { kind: "range", from: index * 1000, to: index * 1000 + 999 },
+      ]);
+    }
+  });
+
   it("filters on the entry ids with `in`, and asks for the exact total", async () => {
     const fake = createFakeClient();
     fake.enqueue(rows([VALIDATION_ROW], 1));
@@ -1052,6 +1120,8 @@ describe("the coverage read a pool is measured with", () => {
     expect(call.table).toBe("validations");
     expect(call.filters).toEqual([
       { kind: "in", column: "dataset_entry_id", value: ["OD_1", "OD_2"] },
+      { kind: "order", column: "created_at", ascending: true },
+      { kind: "order", column: "id", ascending: true },
       { kind: "range", from: 0, to: 999 },
     ]);
     expect(call.options).toEqual({ count: "exact" });
