@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { anonymousValidatorIdSchema } from "@/schemas/validator";
+import type { SubmitThrottleContext } from "./submit-response-core";
 
 import {
   isRepositoryError,
@@ -20,6 +22,7 @@ import { validationBatchIdSchema } from "@/schemas/validation";
  * from the absence of unanswered placements, never asserted by the client.
  */
 const verifyBatchIntentSchema = z.strictObject({
+  activeAttemptId: anonymousValidatorIdSchema,
   batchId: validationBatchIdSchema,
 });
 
@@ -42,7 +45,7 @@ export type VerifyBatchResult =
     }
   | {
       readonly status: "failed";
-      readonly reason: "invalid" | "not_configured" | "unknown_batch" | "persistence";
+      readonly reason: "invalid" | "not_configured" | "unknown_batch" | "persistence" | "throttled";
     };
 
 export type VerifyBatchFailureReason = Extract<
@@ -61,20 +64,35 @@ export type VerifyBatchFailureReason = Extract<
 export async function runVerifyBatchResponses(
   raw: unknown,
   deps: VerifyBatchDependencies,
+  throttleContext?: SubmitThrottleContext,
 ): Promise<VerifyBatchResult> {
   let batchId: string;
+  let activeAttemptId: string;
   try {
-    batchId = parseWriteIntent(verifyBatchIntentSchema, raw, {
+    const intent = parseWriteIntent(verifyBatchIntentSchema, raw, {
       schemaName: "verifyBatchIntent",
-    }).batchId;
+    });
+    batchId = intent.batchId;
+    activeAttemptId = intent.activeAttemptId;
   } catch (error) {
     if (isWriteIntentError(error)) return { status: "failed", reason: "invalid" };
     throw error;
   }
 
   try {
+    if (
+      throttleContext !== undefined &&
+      !(await throttleContext.throttle.check(
+        "checkpoint",
+        throttleContext.originKey,
+        activeAttemptId,
+      ))
+    ) {
+      return { status: "failed", reason: "throttled" };
+    }
     const batch = await deps.batches.findById(batchId);
-    if (batch === null) return { status: "failed", reason: "unknown_batch" };
+    if (batch === null || batch.validatorId !== activeAttemptId)
+      return { status: "failed", reason: "unknown_batch" };
 
     const completed = new Set(await deps.validations.listEntryIdsForValidator(batch.validatorId));
     const missing = batch.entries

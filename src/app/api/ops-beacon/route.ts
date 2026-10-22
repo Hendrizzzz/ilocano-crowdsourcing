@@ -1,5 +1,9 @@
 import { getServerEnv } from "@/lib/env/server";
-import { parseBeaconId } from "@/lib/ops/beacon";
+import { recordOwnedRetryBeacon } from "@/lib/ops/owned-beacon";
+import { sharedPublicThrottle } from "@/lib/security/public-throttle";
+import { resolveOriginKey } from "@/lib/admin/origin";
+import { MAX_BEACON_BODY_BYTES } from "@/lib/security/limits";
+import { readBoundedJson, RequestBodyTooLarge } from "@/lib/server/bounded-json";
 import { getOpsWebhookUrl } from "@/lib/ops/dispatch";
 import { safeRecordOperationalSignal } from "@/lib/ops/recorder";
 import { createSupabaseRepositories } from "@/lib/repositories/supabase";
@@ -7,39 +11,39 @@ import { createSupabaseRepositories } from "@/lib/repositories/supabase";
 /**
  * The client retry-exhaustion beacon: `POST /api/ops-beacon`.
  *
- * THIN ON PURPOSE. The browser's save queue POSTs `{ beaconId }` when it gives up retrying a
- * response write; the id is a random nonce that identifies the retry episode to NOBODY — it is
- * validated for shape alone and the recorder stores at most a digest of it, never the id.
- *
- * Best-effort in both directions: an invalid shape is a 400 with a generic body, a recorder
- * failure is absorbed (the recorder itself never throws), and no response body ever echoes the
- * submitted id.
+ * Accepts only an owned placement, applies shared quotas, and records a deduplicated digest.
+ * No answer text is accepted. Diagnostic faults never interrupt the validation queue.
  */
 export async function POST(request: Request): Promise<Response> {
   let raw: unknown;
   try {
-    raw = await request.json();
-  } catch {
+    raw = await readBoundedJson(request, MAX_BEACON_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLarge) return json({ status: "invalid" }, 413);
     return json({ status: "invalid" }, 400);
   }
-  const beaconId =
-    typeof raw === "object" && raw !== null
-      ? parseBeaconId((raw as Record<string, unknown>).beaconId)
-      : null;
-  if (beaconId === null) return json({ status: "invalid" }, 400);
 
   try {
     getServerEnv();
-    const { operationalEvents } = createSupabaseRepositories();
-    await safeRecordOperationalSignal(
-      {
-        events: operationalEvents,
-        webhookUrl: getOpsWebhookUrl(),
-        log: (message, error) => console.error(`[sadino:ops] ${message}`, error),
-      },
-      "retry_exhausted",
-      beaconId,
-    );
+    const { operationalEvents, batches } = createSupabaseRepositories();
+    const status = await recordOwnedRetryBeacon(raw, {
+      batches,
+      throttle: sharedPublicThrottle,
+      origin: resolveOriginKey((name) => request.headers.get(name)),
+      record: (dedupeMaterial) =>
+        safeRecordOperationalSignal(
+          {
+            events: operationalEvents,
+            webhookUrl: getOpsWebhookUrl(),
+            log: (message, error) => console.error(`[sadino:ops] ${message}`, error),
+          },
+          "retry_exhausted",
+          dedupeMaterial,
+        ),
+    });
+    if (status === "invalid") return json({ status }, 400);
+    if (status === "refused") return json({ status }, 403);
+    if (status === "throttled") return json({ status }, 429);
   } catch (error) {
     // The beacon is diagnostic: a deployment with no database, or any failure building the
     // recorder's dependencies, degrades to the existing log rather than a 500.

@@ -6,6 +6,9 @@ import type { SupabaseRpcResultLike } from "@/lib/repositories/supabase/rpc";
 import type { SubmitResponseInput } from "@/lib/repositories";
 const INPUT: SubmitResponseInput = {
   responseId: "R_1",
+  activeAttemptId: "VAL_a",
+  originDigest: "a".repeat(64),
+  actorDigest: "b".repeat(64),
   batchId: "B_1",
   datasetEntryId: "D_1",
   evaluation: "incorrect",
@@ -23,7 +26,7 @@ function harness(result: SupabaseRpcResultLike) {
   return { rpc, repository: new SupabaseValidationsRepository(client) };
 }
 describe("optional research translation submit repository", () => {
-  it("sends exactly eight named arguments to v3 and returns stored attribution", async () => {
+  it("sends eleven named arguments to v4 and returns stored attribution", async () => {
     const { rpc, repository } = harness({
       data: [{ status: "recorded", response_id: "stored", reservation_released: true }],
       error: null,
@@ -33,8 +36,11 @@ describe("optional research translation submit repository", () => {
       responseId: "stored",
       reservationReleased: true,
     });
-    expect(rpc).toHaveBeenCalledExactlyOnceWith("submit_validation_response_v3", {
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("submit_validation_response_v4", {
       p_response_id: "R_1",
+      p_active_attempt_id: "VAL_a",
+      p_origin_key: "a".repeat(64),
+      p_actor_key: "b".repeat(64),
       p_batch_id: "B_1",
       p_dataset_entry_id: "D_1",
       p_evaluation: "incorrect",

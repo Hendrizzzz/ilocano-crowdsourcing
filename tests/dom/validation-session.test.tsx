@@ -126,7 +126,7 @@ vi.mock("@/lib/validation/start-validation-actions", () => ({
 }));
 
 vi.mock("@/lib/validators/browser-identity", () => ({
-  readStoredValidatorId: vi.fn(() => null),
+  readStoredValidatorId: vi.fn(() => "VAL_a81d92c1a81d92c1a81d92c1a81d92c1"),
   writeStoredValidatorId: vi.fn(() => {}),
   clearStoredValidatorId: vi.fn(() => {}),
 }));
@@ -245,13 +245,15 @@ afterEach(() => {
 });
 
 describe("S-1 — mounting prefetches exactly the next position", () => {
-  it("requests batch id and position only, and nothing else", async () => {
+  it("requests ownership proof, batch id and position only", async () => {
     const gate = deferred<RequestNextEntryResult>();
     h.prefetchScript.set(1, [() => gate.promise]);
     mountRunner();
     await view.settle();
 
-    expect(h.prefetchCalls).toEqual([{ batchId: BATCH_ID, position: 1 }]);
+    expect(h.prefetchCalls).toEqual([
+      { activeAttemptId: "VAL_a81d92c1a81d92c1a81d92c1a81d92c1", batchId: BATCH_ID, position: 1 },
+    ]);
     gate.resolve(readyFor(1, E2));
     await view.settle();
   });

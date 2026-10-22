@@ -189,7 +189,13 @@ const A_BATCH = { id: "batch-1", validatorId: VALIDATOR_ID, entryIds: ["OD_1", "
  * is exactly right — the point of the refusals is that the action accepts anything and decides.
  */
 function intentFor(response: unknown, over: Record<string, unknown> = {}): Record<string, unknown> {
-  return { batchId: "batch-1", datasetEntryId: "OD_1", response, ...over };
+  return {
+    activeAttemptId: "VAL_0a1b2c3d",
+    batchId: "batch-1",
+    datasetEntryId: "OD_1",
+    response,
+    ...over,
+  };
 }
 
 /**
@@ -504,7 +510,12 @@ describe("what the write REFUSES, and what it never touches", () => {
     const deps = createRecordingDependencies({ batch: A_BATCH });
 
     const result = await runSubmitValidation(
-      { batchId: "batch-1", datasetEntryId: "OD_500", response: evaluableResponse() },
+      {
+        activeAttemptId: "VAL_0a1b2c3d",
+        batchId: "batch-1",
+        datasetEntryId: "OD_500",
+        response: evaluableResponse(),
+      },
       deps,
     );
 
@@ -519,7 +530,12 @@ describe("what the write REFUSES, and what it never touches", () => {
     const deps = createRecordingDependencies({ batch: A_BATCH });
 
     const result = await runSubmitValidation(
-      { batchId: "batch-1", datasetEntryId: "OD_2", response: evaluableResponse() },
+      {
+        activeAttemptId: "VAL_0a1b2c3d",
+        batchId: "batch-1",
+        datasetEntryId: "OD_2",
+        response: evaluableResponse(),
+      },
       deps,
     );
 

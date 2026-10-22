@@ -3,6 +3,7 @@ import { serverNowMs } from "@/lib/admin/clock";
 import { readResearcherSessionCookie } from "@/lib/admin/cookie";
 import { buildResearchDownload } from "@/lib/export/web-download";
 import { createSupabaseRepositories } from "@/lib/repositories/supabase";
+import { MAX_EXPORT_WORK_BYTES } from "@/lib/security/limits";
 
 /**
  * The researcher export download: `GET /researcher/export`.
@@ -14,12 +15,13 @@ import { createSupabaseRepositories } from "@/lib/repositories/supabase";
  * for Route Handlers — so the core verifies the session itself before any privileged read.
  */
 export async function GET(): Promise<Response> {
-  const { datasetEntries, validations, validators } = createSupabaseRepositories();
+  const { datasetEntries, validations, validators, security } = createSupabaseRepositories();
   const verdict = await buildResearchDownload({
     presented: await readResearcherSessionCookie(),
     adminEnv: getAdminEnv(),
     nowMs: serverNowMs(),
     repositories: { entries: datasetEntries, validations, validators },
+    preflight: () => security.isExportWithinBudget(MAX_EXPORT_WORK_BYTES),
     log: (line) => console.info(`[sadino:research-export] ${line}`),
   });
 

@@ -30,6 +30,7 @@ vi.mock("@/lib/admin/env", async (importOriginal) => {
 
 vi.mock("@/lib/repositories/supabase", () => ({
   createSupabaseRepositories: () => ({
+    security: { isExportWithinBudget: async () => true },
     datasetEntries: {
       listAllActive: async () => {
         h.repositoriesCalls.push("entries.listAllActive");

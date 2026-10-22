@@ -13,6 +13,7 @@ import type { PublicThrottle } from "@/lib/validators/public-throttle";
 import { datasetEntryIdSchema } from "@/schemas/dataset";
 import { validationBatchIdSchema, validationResponseInputSchema } from "@/schemas/validation";
 import { z } from "zod";
+import { anonymousValidatorIdSchema } from "@/schemas/validator";
 
 import type {
   SubmitValidationFailureReason,
@@ -36,6 +37,7 @@ import type {
  * response id and timestamps are minted here, from a CSPRNG and an injected clock.
  */
 const submitResponseIntentSchema = z.strictObject({
+  activeAttemptId: anonymousValidatorIdSchema,
   batchId: validationBatchIdSchema,
   datasetEntryId: datasetEntryIdSchema,
   response: validationResponseInputSchema,
@@ -60,6 +62,7 @@ function buildRpcInput(
   return {
     responseId,
     batchId: intent.batchId,
+    activeAttemptId: intent.activeAttemptId,
     datasetEntryId: intent.datasetEntryId,
     evaluation: intent.response.evaluation,
     correctedInstruction: intent.response.correctedInstruction ?? null,
@@ -69,17 +72,8 @@ function buildRpcInput(
   };
 }
 
-/**
- * What the paced submit path is gated on.
- *
- * Optional, so suites that never thought about abuse keep working unchanged:
- * with no throttle context the save runs exactly as before, and pacing is
- * simply off. Production always supplies both halves. The actor component is
- * the client-supplied batch capability — the server derives the validator
- * from stored batch state and never trusts a browser-supplied one, so the
- * batch is the only safe per-caller key. Batch capabilities are 128-bit
- * opaque values, so a 429 for a guessed batch versus a 404 for an unknown
- * one is not an oracle: confirming a guess is infeasible.
+/** Request-scoped pacing dependencies. Production supplies HMAC keys for the atomic save RPC;
+ * isolated core tests can inject a predicate instead. Stored batch ownership remains authoritative.
  */
 export interface SubmitThrottleContext {
   readonly throttle: PublicThrottle;
@@ -94,6 +88,8 @@ export interface SubmitThrottleContext {
    * abuse keep working; production always supplies it.
    */
   readonly log?: (line: string) => void;
+  /** Production bundles the durable check with the insert RPC to avoid another round trip. */
+  readonly persistenceRateKeys?: { readonly origin: string; readonly actor: string };
 }
 
 /**
@@ -121,10 +117,10 @@ export async function runSubmitResponse(
     throw error;
   }
 
-  // Paced after parsing but before the RPC: a refused save runs zero database
-  // calls, and a malformed POST is still refused by parsing first, unchanged.
-  if (throttleContext !== undefined) {
-    const allowed = throttleContext.throttle.check(
+  // Parse before pacing. Production checks the shared quota inside the save RPC;
+  // the injected predicate keeps isolated core tests independent of persistence.
+  if (throttleContext !== undefined && throttleContext.persistenceRateKeys === undefined) {
+    const allowed = await throttleContext.throttle.check(
       "submit",
       throttleContext.originKey,
       intent.batchId,
@@ -144,7 +140,11 @@ export async function runSubmitResponse(
   }
 
   const timestamp = deps.now().toISOString();
-  const input = buildRpcInput(intent, createValidationResponseId(), timestamp);
+  const input = {
+    ...buildRpcInput(intent, createValidationResponseId(), timestamp),
+    originDigest: throttleContext?.persistenceRateKeys?.origin,
+    actorDigest: throttleContext?.persistenceRateKeys?.actor,
+  };
 
   try {
     const outcome = await deps.validations.submitResponse(input);
@@ -157,12 +157,15 @@ export async function runSubmitResponse(
       // the same one-line treatment as a pacing refusal — digests only,
       // outward 404 unchanged. `not_in_batch` is routine state (a wrong
       // entry for a real batch) and stays silent.
-      if (outcome.reason === "unknown_batch" && throttleContext !== undefined) {
+      if (
+        (outcome.reason === "unknown_batch" || outcome.reason === "throttled") &&
+        throttleContext !== undefined
+      ) {
         const log = throttleContext.log ?? ((): void => {});
         log(
           formatPublicSecurityDiagnostic({
             action: "submit",
-            reason: "unknown_batch",
+            reason: outcome.reason,
             originDigest: digestPublicSecurityComponent(throttleContext.originKey),
             actorDigest: digestPublicSecurityComponent(intent.batchId),
           }),

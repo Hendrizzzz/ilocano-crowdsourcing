@@ -36,35 +36,37 @@ describe("mintBeaconId", () => {
   });
 });
 
+const CONTEXT = { activeAttemptId: "VAL_0a1b2c3d", batchId: "BAT_01", datasetEntryId: "D_1" };
+
 describe("postOpsBeacon", () => {
-  it("POSTs only the nonce as JSON to the beacon path", async () => {
+  it("POSTs only owned placement proof as JSON to the beacon path", async () => {
     const fetchImpl = vi.fn(
       async () => new Response(JSON.stringify({ status: "recorded" }), { status: 200 }),
     );
-    await postOpsBeacon("AbCdefGHIJklmnOPqrstuv", fetchImpl);
+    await postOpsBeacon(CONTEXT, fetchImpl);
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const calls = fetchImpl.mock.calls as unknown as Array<[string, RequestInit]>;
     const [url, init] = calls[0] as [string, RequestInit];
     expect(url).toBe(OPS_BEACON_PATH);
     expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body as string)).toEqual({ beaconId: "AbCdefGHIJklmnOPqrstuv" });
+    expect(JSON.parse(init.body as string)).toEqual(CONTEXT);
   });
 
   it("never throws when the transport refuses, and never throws on a non-ok status", async () => {
     const refusing = vi.fn(async () => {
       throw new TypeError("network down");
     });
-    await expect(postOpsBeacon("AbCdefGHIJklmnOPqrstuv", refusing)).resolves.toBeUndefined();
+    await expect(postOpsBeacon(CONTEXT, refusing)).resolves.toBeUndefined();
 
     const throwingSync = vi.fn(() => {
       throw new Error("synchronous transport failure");
     });
     await expect(
-      postOpsBeacon("AbCdefGHIJklmnOPqrstuv", throwingSync as unknown as typeof fetch),
+      postOpsBeacon(CONTEXT, throwingSync as unknown as typeof fetch),
     ).resolves.toBeUndefined();
 
     const serverError = vi.fn(async () => new Response("no", { status: 500 }));
-    await expect(postOpsBeacon("AbCdefGHIJklmnOPqrstuv", serverError)).resolves.toBeUndefined();
+    await expect(postOpsBeacon(CONTEXT, serverError)).resolves.toBeUndefined();
   });
 });

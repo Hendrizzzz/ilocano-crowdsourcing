@@ -242,3 +242,17 @@ describe("served download", () => {
     expect(MAX_EXPORT_ZIP_BYTES).toBe(25 * 1024 * 1024);
   });
 });
+
+it("refuses unsafe export work before any source text is read", async () => {
+  const calls: string[] = [];
+  const result = await buildResearchDownload({
+    presented: signedSession(),
+    adminEnv,
+    nowMs: NOW,
+    repositories: sources(calls),
+    preflight: async () => false,
+    log: () => {},
+  });
+  expect(result).toEqual({ status: "too_large", bytes: 0 });
+  expect(calls).toEqual([]);
+});

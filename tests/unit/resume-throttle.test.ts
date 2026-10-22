@@ -213,7 +213,9 @@ describe("no request-origin value may appear outside the origin module", () => {
         return trimmed !== "" && !trimmed.startsWith("//") && !trimmed.startsWith("*");
       })
       .join("\n");
-    expect(code).not.toMatch(/storedId/);
+    // A field-name argument to the retirement guard is not a read of its raw value.
+    // The transport still must not access that value directly or interpolate it in logs.
+    expect(code).not.toMatch(/\.storedId|\[\s*["']storedId["']\s*\]/);
     expect(code).not.toMatch(/originKey.*\$\{/);
     expect(code).not.toMatch(/console\.(log|debug)/);
     const infoLines = code.split("\n").filter((line) => line.includes("console.info"));

@@ -16,6 +16,7 @@ const NOW = new Date("2026-10-08T00:00:00.000Z");
 
 function intent(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
+    activeAttemptId: "VAL_a81d92c1",
     batchId: BATCH_ID,
     datasetEntryId: ENTRY_ID,
     response: { evaluation: "correct_natural" },

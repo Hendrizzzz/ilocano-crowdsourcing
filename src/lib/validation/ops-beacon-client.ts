@@ -3,8 +3,8 @@
  *
  * CLIENT-SAFE ON PURPOSE. This module runs in the browser session (imported by the
  * validation session component), so it imports nothing server-only, no repository, and no
- * environment. The POST carries one random nonce and nothing else: no response, no batch,
- * no entry, no attempt identifier.
+ * environment. The POST carries only the existing attempt proof and placement identifiers,
+ * never answer text. The server verifies ownership and stores only a deduplication digest.
  *
  * Both functions never throw: the beacon is diagnostic, and a diagnostic that breaks the
  * session it instruments is worse than no diagnostic.
@@ -60,14 +60,14 @@ function base64Encode(bytes: Uint8Array): string {
  * missing fetch are all absorbed here rather than reported.
  */
 export async function postOpsBeacon(
-  beaconId: string,
+  context: { activeAttemptId: string | null; batchId: string; datasetEntryId: string },
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
   try {
     await fetchImpl(OPS_BEACON_PATH, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ beaconId }),
+      body: JSON.stringify(context),
     });
   } catch {
     // Absorbed: the retry episode is already parked and resumable; the beacon is not load-bearing.

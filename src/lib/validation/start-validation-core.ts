@@ -286,7 +286,7 @@ export async function runStartValidation(
   // rather than collapsing into `exhausted` or an honest error, because the
   // participant's next step is to retry, not to conclude the study is done.
   if (throttleContext !== undefined) {
-    const allowed = throttleContext.throttle.check(
+    const allowed = await throttleContext.throttle.check(
       "allocate",
       throttleContext.originKey,
       intent.validatorId,

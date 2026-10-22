@@ -204,3 +204,9 @@ describe("recordOperationalSignal", () => {
     );
   });
 });
+
+it("does not prune on the event request path", async () => {
+  const { repo, calls } = createFake();
+  await recordOperationalSignal({ events: repo, now }, "retry_exhausted", "placement");
+  expect(calls.pruneBefore).toBe(0);
+});

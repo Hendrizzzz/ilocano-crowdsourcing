@@ -182,10 +182,10 @@ export async function openOwnedValidationSession(
 
   const { batchId, position, activeAttemptId } = parsed.data;
 
-  // Paced BEFORE any read, so a burst costs no database work at all.
+  // Check the shared quota before reading research records.
   // Refusal is the same generic outcome as every other denial.
   if (dependencies.throttleContext !== undefined) {
-    const allowed = dependencies.throttleContext.throttle.check(
+    const allowed = await dependencies.throttleContext.throttle.check(
       "session_open",
       dependencies.throttleContext.originKey,
       activeAttemptId,

@@ -1,4 +1,5 @@
 "use server";
+import { hasRetiredAttemptProof } from "@/lib/security/public-attempt";
 
 import { headers } from "next/headers";
 
@@ -6,7 +7,7 @@ import { resolveOriginKey } from "@/lib/admin/origin";
 import { ServerEnvError, getServerEnv } from "@/lib/env/server";
 import { createSupabaseRepositories } from "@/lib/repositories/supabase";
 import { allocationConfigSchema } from "@/schemas/batch";
-import { sharedPublicThrottle } from "@/lib/validators/public-throttle";
+import { sharedPublicThrottle } from "@/lib/security/public-throttle";
 
 import { defaultBatch } from "@/lib/allocation/allocate-batch";
 import { runStartValidation, type StartValidationOutcome } from "./start-validation-core";
@@ -65,6 +66,8 @@ export async function requestStartValidationAction(raw: unknown): Promise<StartV
     // because only that file can see it.
     getServerEnv();
     const { validators, validations, batches, datasetEntries } = createSupabaseRepositories();
+    if (hasRetiredAttemptProof(raw, "validatorId"))
+      return { status: "failed", reason: "unknown_validator" };
     const jar = await headers();
 
     return await runStartValidation(

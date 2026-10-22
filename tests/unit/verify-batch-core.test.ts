@@ -22,7 +22,7 @@ function batch(entryIds: readonly string[]): BatchRecord {
 describe("runVerifyBatchResponses", () => {
   it("verifies complete when every placement has a stored response", async () => {
     const result = await runVerifyBatchResponses(
-      { batchId: BATCH_ID },
+      { activeAttemptId: "VAL_a81d92c1", batchId: BATCH_ID },
       {
         batches: { findById: async () => batch(["OD_1", "OD_2"]) },
         validations: { listEntryIdsForValidator: async () => ["OD_1", "OD_2"] },
@@ -34,7 +34,7 @@ describe("runVerifyBatchResponses", () => {
 
   it("names each missing placement with its position, so the checkpoint can reconcile", async () => {
     const result = await runVerifyBatchResponses(
-      { batchId: BATCH_ID },
+      { activeAttemptId: "VAL_a81d92c1", batchId: BATCH_ID },
       {
         batches: { findById: async () => batch(["OD_1", "OD_2", "OD_3"]) },
         validations: { listEntryIdsForValidator: async () => ["OD_1"] },
@@ -56,7 +56,7 @@ describe("runVerifyBatchResponses", () => {
     const seen: string[] = [];
     const result = await runVerifyBatchResponses(
       // No validator key exists on the intent: smuggling one is a schema refusal, not a read.
-      { batchId: BATCH_ID, validatorId: "VAL_ffffffff" },
+      { activeAttemptId: "VAL_a81d92c1", batchId: BATCH_ID, validatorId: "VAL_ffffffff" },
       {
         batches: { findById: async () => batch(["OD_1"]) },
         validations: {
@@ -76,7 +76,7 @@ describe("runVerifyBatchResponses", () => {
   it("reads completion for the batch's own owner even when others answered the entry", async () => {
     const seen: string[] = [];
     const result = await runVerifyBatchResponses(
-      { batchId: BATCH_ID },
+      { activeAttemptId: "VAL_a81d92c1", batchId: BATCH_ID },
       {
         batches: { findById: async () => batch(["OD_1"]) },
         validations: {
@@ -96,7 +96,7 @@ describe("runVerifyBatchResponses", () => {
   it("reports unknown_batch when the batch does not exist, without reading responses", async () => {
     const calls: string[] = [];
     const result = await runVerifyBatchResponses(
-      { batchId: BATCH_ID },
+      { activeAttemptId: "VAL_a81d92c1", batchId: BATCH_ID },
       {
         batches: { findById: async () => null },
         validations: {
@@ -138,7 +138,7 @@ describe("runVerifyBatchResponses", () => {
 
   it("reports a repository failure as persistence", async () => {
     const result = await runVerifyBatchResponses(
-      { batchId: BATCH_ID },
+      { activeAttemptId: "VAL_a81d92c1", batchId: BATCH_ID },
       {
         batches: {
           findById: async () => {

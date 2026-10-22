@@ -141,7 +141,9 @@ describe("resumeValidatorAction with no database configured", () => {
 
     const { resumeValidatorAction } = await loadActions();
 
-    await expect(resumeValidatorAction({ storedId: "VAL_0000abcd" })).resolves.toEqual({
+    await expect(
+      resumeValidatorAction({ storedId: "VAL_0000abcd0000abcd0000abcd0000abcd" }),
+    ).resolves.toEqual({
       status: "failed",
       reason: "not_configured",
     });
@@ -151,7 +153,9 @@ describe("resumeValidatorAction with no database configured", () => {
     throwConfigurationFailure("SUPABASE_SERVICE_ROLE_KEY");
 
     const { resumeValidatorAction } = await loadActions();
-    const result = await resumeValidatorAction({ storedId: "VAL_0000abcd" });
+    const result = await resumeValidatorAction({
+      storedId: "VAL_0000abcd0000abcd0000abcd0000abcd",
+    });
 
     expect(result.status).toBe("failed");
     expect(result).not.toHaveProperty("validatorId");
@@ -161,7 +165,9 @@ describe("resumeValidatorAction with no database configured", () => {
     throwConfigurationFailure("SUPABASE_SERVICE_ROLE_KEY");
 
     const { resumeValidatorAction } = await loadActions();
-    const result = await resumeValidatorAction({ storedId: "VAL_0000abcd" });
+    const result = await resumeValidatorAction({
+      storedId: "VAL_0000abcd0000abcd0000abcd0000abcd",
+    });
 
     // `absent` is routed by the client to "forget this and enroll fresh", which would
     // hand the participant a second identity. A database that could not be reached is
@@ -173,7 +179,7 @@ describe("resumeValidatorAction with no database configured", () => {
     throwConfigurationFailure("SUPABASE_URL");
 
     const { resumeValidatorAction } = await loadActions();
-    await resumeValidatorAction({ storedId: "VAL_0000abcd" });
+    await resumeValidatorAction({ storedId: "VAL_0000abcd0000abcd0000abcd0000abcd" });
 
     expect(createSupabaseRepositories).not.toHaveBeenCalled();
   });

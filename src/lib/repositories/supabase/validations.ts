@@ -141,7 +141,7 @@ export class SupabaseValidationsRepository implements ValidationsRepository {
     return toDomain(row, "validations.insert", OPS.insert);
   }
 
-  private static readonly SUBMIT_FUNCTION = "submit_validation_response_v3";
+  private static readonly SUBMIT_FUNCTION = "submit_validation_response_v4";
 
   async submitResponse(input: SubmitResponseInput): Promise<SubmitResponseOutcome> {
     const context = "validations.submitResponse";
@@ -155,6 +155,9 @@ export class SupabaseValidationsRepository implements ValidationsRepository {
         p_english_translation: input.englishTranslation ?? null,
         p_filipino_translation: input.filipinoTranslation ?? null,
         p_created_at: input.createdAt,
+        p_active_attempt_id: input.activeAttemptId,
+        p_origin_key: input.originDigest ?? null,
+        p_actor_key: input.actorDigest ?? null,
       }),
     );
     if (result.error !== null) {
@@ -192,7 +195,8 @@ export class SupabaseValidationsRepository implements ValidationsRepository {
       if (
         row.refusal_reason === "unknown_batch" ||
         row.refusal_reason === "not_in_batch" ||
-        row.refusal_reason === "consent_required"
+        row.refusal_reason === "consent_required" ||
+        row.refusal_reason === "throttled"
       ) {
         return { status: "refused", reason: row.refusal_reason };
       }

@@ -156,7 +156,7 @@ export async function runEnroll(
   // enrollment. A refused enrollment creates no validator row and stores no
   // identifier; the participant-facing message says exactly that.
   if (throttleContext !== undefined) {
-    const allowed = throttleContext.throttle.check("enroll", throttleContext.originKey);
+    const allowed = await throttleContext.throttle.check("enroll", throttleContext.originKey);
     if (!allowed) {
       const log = throttleContext.log ?? ((): void => {});
       log(
@@ -282,7 +282,7 @@ export async function runResume(
   // sweeping guesses must spend budget on every guess, not only on the ones
   // shaped like an identifier. Refusal is `absent`, like every other denial.
   if (throttleContext !== undefined) {
-    const allowed = throttleContext.throttle.check(
+    const allowed = await throttleContext.throttle.check(
       "resume",
       throttleContext.originKey,
       intent.storedId,
@@ -345,7 +345,7 @@ export async function runAcceptConsent(
   }
   if (
     throttleContext !== undefined &&
-    !throttleContext.throttle.check("enroll", throttleContext.originKey)
+    !(await throttleContext.throttle.check("enroll", throttleContext.originKey))
   ) {
     return { status: "failed", reason: "throttled" };
   }

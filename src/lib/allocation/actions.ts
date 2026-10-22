@@ -1,4 +1,5 @@
 "use server";
+import { hasRetiredAttemptProof } from "@/lib/security/public-attempt";
 
 import { ServerEnvError, getServerEnv } from "@/lib/env/server";
 import { getOpsWebhookUrl } from "@/lib/ops/dispatch";
@@ -98,7 +99,10 @@ async function tryRecordOperationalSignal(signal: OperationalSignal): Promise<vo
 
 export async function requestBatchAction(raw: unknown): Promise<AllocationOutcome> {
   try {
-    const outcome = await runAllocateBatch(raw, actionDependencies());
+    const deps = actionDependencies();
+    if (hasRetiredAttemptProof(raw, "validatorId"))
+      return { status: "failed", reason: "unknown_validator" };
+    const outcome = await runAllocateBatch(raw, deps);
     if (outcome.status === "failed" && outcome.reason !== "invalid") {
       await tryRecordOperationalSignal("allocation_failed");
     }

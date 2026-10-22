@@ -286,6 +286,7 @@ describe("submission pacing", () => {
 
   function intent() {
     return {
+      activeAttemptId: "VAL_a81d92c1",
       batchId: BATCH_ID,
       datasetEntryId: ENTRY_ID,
       response: { evaluation: "correct_natural" },

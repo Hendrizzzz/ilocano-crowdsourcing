@@ -95,7 +95,10 @@ describe("runRequestNextEntry", () => {
   it("resolves the entry after the current position through the server order", async () => {
     const { deps, calls } = createRecording({ completedEntryIds: [] });
 
-    const result = await runRequestNextEntry({ batchId: BATCH_ID, position: 1 }, deps);
+    const result = await runRequestNextEntry(
+      { activeAttemptId: "VAL_0a1b2c3d", batchId: BATCH_ID, position: 1 },
+      deps,
+    );
 
     expect(result.status).toBe("ready");
     if (result.status !== "ready") return;
@@ -116,7 +119,10 @@ describe("runRequestNextEntry", () => {
     // does not contain it — and the prefetch still names OD_2, not OD_1 again.
     const { deps } = createRecording({ completedEntryIds: [] });
 
-    const result = await runRequestNextEntry({ batchId: BATCH_ID, position: 1 }, deps);
+    const result = await runRequestNextEntry(
+      { activeAttemptId: "VAL_0a1b2c3d", batchId: BATCH_ID, position: 1 },
+      deps,
+    );
 
     expect(result.status).toBe("ready");
     if (result.status !== "ready") return;
@@ -126,7 +132,10 @@ describe("runRequestNextEntry", () => {
   it("skips an already-stored current entry to the one after it", async () => {
     const { deps } = createRecording({ completedEntryIds: ["OD_1"] });
 
-    const result = await runRequestNextEntry({ batchId: BATCH_ID, position: 1 }, deps);
+    const result = await runRequestNextEntry(
+      { activeAttemptId: "VAL_0a1b2c3d", batchId: BATCH_ID, position: 1 },
+      deps,
+    );
 
     expect(result.status).toBe("ready");
     if (result.status !== "ready") return;
@@ -136,7 +145,10 @@ describe("runRequestNextEntry", () => {
   it("reports finished past the last position", async () => {
     const { deps } = createRecording({ completedEntryIds: ["OD_1", "OD_2"] });
 
-    const result = await runRequestNextEntry({ batchId: BATCH_ID, position: 3 }, deps);
+    const result = await runRequestNextEntry(
+      { activeAttemptId: "VAL_0a1b2c3d", batchId: BATCH_ID, position: 3 },
+      deps,
+    );
 
     // OD_3 is still unanswered, so the entry after position 3 does not exist: finished.
     expect(result).toEqual({ status: "finished" });
@@ -145,7 +157,10 @@ describe("runRequestNextEntry", () => {
   it("reports finished when the batch is fully answered", async () => {
     const { deps } = createRecording({ completedEntryIds: ["OD_1", "OD_2", "OD_3"] });
 
-    const result = await runRequestNextEntry({ batchId: BATCH_ID, position: 3 }, deps);
+    const result = await runRequestNextEntry(
+      { activeAttemptId: "VAL_0a1b2c3d", batchId: BATCH_ID, position: 3 },
+      deps,
+    );
 
     expect(result).toEqual({ status: "finished" });
   });
@@ -157,7 +172,10 @@ describe("runRequestNextEntry", () => {
     // which owns the fallback with a full render around it — decides instead.
     const { deps } = createRecording({ completedEntryIds: ["OD_2", "OD_3"] });
 
-    const result = await runRequestNextEntry({ batchId: BATCH_ID, position: 1 }, deps);
+    const result = await runRequestNextEntry(
+      { activeAttemptId: "VAL_0a1b2c3d", batchId: BATCH_ID, position: 1 },
+      deps,
+    );
 
     expect(result).toEqual({ status: "finished" });
   });
@@ -165,7 +183,10 @@ describe("runRequestNextEntry", () => {
   it("projects exactly the six renderable fields, never the source payload", async () => {
     const { deps } = createRecording();
 
-    const result = await runRequestNextEntry({ batchId: BATCH_ID, position: 1 }, deps);
+    const result = await runRequestNextEntry(
+      { activeAttemptId: "VAL_0a1b2c3d", batchId: BATCH_ID, position: 1 },
+      deps,
+    );
 
     expect(result.status).toBe("ready");
     if (result.status !== "ready") return;
@@ -180,7 +201,7 @@ describe("runRequestNextEntry", () => {
     const { deps } = createRecording();
 
     const result = await runRequestNextEntry(
-      { batchId: BATCH_ID, position: 1, entryIds: ["OD_3"] },
+      { activeAttemptId: "VAL_0a1b2c3d", batchId: BATCH_ID, position: 1, entryIds: ["OD_3"] },
       deps,
     );
 
@@ -190,7 +211,10 @@ describe("runRequestNextEntry", () => {
   it("refuses a malformed position without reading anything", async () => {
     const { deps, calls } = createRecording();
 
-    const result = await runRequestNextEntry({ batchId: BATCH_ID, position: "two" }, deps);
+    const result = await runRequestNextEntry(
+      { activeAttemptId: "VAL_0a1b2c3d", batchId: BATCH_ID, position: "two" },
+      deps,
+    );
 
     expect(result).toEqual({ status: "failed", reason: "invalid" });
     expect(calls).toEqual([]);
@@ -199,7 +223,10 @@ describe("runRequestNextEntry", () => {
   it("reports unknown_batch for a batch that is not in storage", async () => {
     const { deps } = createRecording({ batch: null });
 
-    const result = await runRequestNextEntry({ batchId: BATCH_ID, position: 1 }, deps);
+    const result = await runRequestNextEntry(
+      { activeAttemptId: "VAL_0a1b2c3d", batchId: BATCH_ID, position: 1 },
+      deps,
+    );
 
     expect(result).toEqual({ status: "failed", reason: "unknown_batch" });
   });
@@ -212,7 +239,10 @@ describe("runRequestNextEntry", () => {
       { datasetFailure: failure },
     ]) {
       const { deps } = createRecording(over);
-      const result = await runRequestNextEntry({ batchId: BATCH_ID, position: 1 }, deps);
+      const result = await runRequestNextEntry(
+        { activeAttemptId: "VAL_0a1b2c3d", batchId: BATCH_ID, position: 1 },
+        deps,
+      );
       expect(result).toEqual({ status: "failed", reason: "persistence" });
     }
   });
@@ -220,7 +250,10 @@ describe("runRequestNextEntry", () => {
   it("reports persistence when the placement names a missing dataset entry", async () => {
     const { deps } = createRecording({ missingEntryIds: ["OD_2"] });
 
-    const result = await runRequestNextEntry({ batchId: BATCH_ID, position: 1 }, deps);
+    const result = await runRequestNextEntry(
+      { activeAttemptId: "VAL_0a1b2c3d", batchId: BATCH_ID, position: 1 },
+      deps,
+    );
 
     expect(result).toEqual({ status: "failed", reason: "persistence" });
   });

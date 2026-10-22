@@ -167,7 +167,12 @@ describe("the seven refusal sites each emit exactly one privacy-safe line", () =
   it("logs a throttled submit with the batch-capability digest", async () => {
     const lines: string[] = [];
     const outcome = await runSubmitResponse(
-      { batchId: BATCH, datasetEntryId: "OD_1", response: { evaluation: "correct_natural" } },
+      {
+        activeAttemptId: ATTEMPT,
+        batchId: BATCH,
+        datasetEntryId: "OD_1",
+        response: { evaluation: "correct_natural" },
+      },
       submitDeps(),
       {
         throttle: { check: () => false },
@@ -185,7 +190,12 @@ describe("the seven refusal sites each emit exactly one privacy-safe line", () =
   it("logs a submit capability naming no batch while the outward 404 is unchanged", async () => {
     const lines: string[] = [];
     const outcome = await runSubmitResponse(
-      { batchId: BATCH, datasetEntryId: "OD_1", response: { evaluation: "correct_natural" } },
+      {
+        activeAttemptId: ATTEMPT,
+        batchId: BATCH,
+        datasetEntryId: "OD_1",
+        response: { evaluation: "correct_natural" },
+      },
       submitDeps("unknown_batch"),
       {
         throttle: { check: () => true },
@@ -201,7 +211,12 @@ describe("the seven refusal sites each emit exactly one privacy-safe line", () =
   it("stays silent on a routine not_in_batch for the same capability", async () => {
     const lines: string[] = [];
     const outcome = await runSubmitResponse(
-      { batchId: BATCH, datasetEntryId: "OD_1", response: { evaluation: "correct_natural" } },
+      {
+        activeAttemptId: ATTEMPT,
+        batchId: BATCH,
+        datasetEntryId: "OD_1",
+        response: { evaluation: "correct_natural" },
+      },
       submitDeps("not_in_batch"),
       {
         throttle: { check: () => true },
