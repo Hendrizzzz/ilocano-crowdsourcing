@@ -231,7 +231,8 @@ export class SupabaseDatasetEntriesRepository implements DatasetEntriesRepositor
         if (options?.category !== undefined) {
           handle = handle.eq("category", options.category);
         }
-        return handle.range(offset, offset + PAGE_SIZE - 1);
+        // A unique order keeps page boundaries stable across separate requests.
+        return handle.order("id", { ascending: true }).range(offset, offset + PAGE_SIZE - 1);
       });
 
       const rows = readRows(result, OPS.listAllActive, context);

@@ -263,6 +263,9 @@ export class SupabaseValidationsRepository implements ValidationsRepository {
           .from("validations")
           .select(VALIDATION_COLUMNS.join(","), { count: "exact" })
           .in("dataset_entry_id", entryIds)
+          // Preserve submission order, including a unique tie-breaker for equal timestamps.
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
           .range(from, from + RESPONSE_PAGE_SIZE - 1),
       );
 
