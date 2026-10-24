@@ -17,7 +17,6 @@ import {
 } from "@/schemas/batch";
 import type { AnonymousValidatorId } from "@/schemas/validator";
 
-
 /**
  * Coverage-aware batch allocation, served by the versioned database function.
  *

@@ -507,7 +507,6 @@ describe("a failed allocation", () => {
     expect(outcome).toEqual({ status: "failed", reason: "persistence" });
   });
 
-
   it("reports no batch id on a failed allocation", async () => {
     const { dependencies } = createFakes({
       grants: placements(["OD_1"]),
@@ -546,10 +545,7 @@ describe("the read pattern", () => {
     // This exact sequence is the performance contract: a third read here is a regression
     // to the read-back shape this change removed, and it fails by count rather than by
     // inspection of what was read.
-    expect(calls.map((call) => call.method)).toEqual([
-      "validators.findById",
-      "batches.allocate",
-    ]);
+    expect(calls.map((call) => call.method)).toEqual(["validators.findById", "batches.allocate"]);
   });
 
   it("derives the effective size from configuration, not from the request alone", async () => {

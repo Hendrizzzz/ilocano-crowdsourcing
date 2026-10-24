@@ -191,11 +191,9 @@ export class SupabaseBatchesRepository implements BatchesRepository {
         );
       }
       if (typeof category !== "string" || typeof instruction !== "string") {
-        throw new RepositoryError(
-          OPS.allocate,
-          `${context} returned a row without entry data.`,
-          { detail: `unexpected rpc row shape at index ${index}` },
-        );
+        throw new RepositoryError(OPS.allocate, `${context} returned a row without entry data.`, {
+          detail: `unexpected rpc row shape at index ${index}`,
+        });
       }
       placements.push({
         entryId,
