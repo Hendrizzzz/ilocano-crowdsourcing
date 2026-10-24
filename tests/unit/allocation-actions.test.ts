@@ -74,7 +74,16 @@ function createRecordingDependencies(
   })) satisfies DatasetEntry[];
 
   const grants: AllocatedPlacement[] =
-    over.grants ?? poolEntries.map((entry, index) => ({ entryId: entry.id, position: index + 1 }));
+    over.grants ??
+    poolEntries.map((entry, index) => ({
+      entryId: entry.id,
+      position: index + 1,
+      category: "origin_destination",
+      instruction: `Langet an ti ${entry.id}.`,
+      origin: "Bangon",
+      destination: "Kablantayan",
+      transitMode: null,
+    }));
 
   const dependencies = {
     validators: {

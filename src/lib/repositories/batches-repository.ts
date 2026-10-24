@@ -20,10 +20,16 @@ export interface AllocateBatchInput {
   readonly createdAt: IsoDateTimeString;
 }
 
-/** One granted placement, in the stored position order. */
+/** One granted placement, in the stored position order, with the entry data needed
+ *  for projection (avoids a separate listByIds round trip). */
 export interface AllocatedPlacement {
   readonly entryId: string;
   readonly position: number;
+  readonly category: string;
+  readonly instruction: string;
+  readonly origin: string | null;
+  readonly destination: string | null;
+  readonly transitMode: string | null;
 }
 
 /**

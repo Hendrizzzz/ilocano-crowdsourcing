@@ -17,7 +17,16 @@ import type { DatasetEntry } from "@/schemas/dataset";
  * the session service — because that module carries `import "server-only"` and the prefetch core
  * must not inherit a marker; the decisions here are pure reasoning over injected repositories.
  */
-export function projectAllocatedEntry(entry: DatasetEntry): AllocatedEntry | null {
+export interface ProjectableEntry {
+  readonly id: string;
+  readonly category: string;
+  readonly instruction: string;
+  readonly origin: string | null;
+  readonly destination: string | null;
+  readonly transitMode: unknown;
+}
+
+export function projectAllocatedEntry(entry: ProjectableEntry): AllocatedEntry | null {
   const projected = allocatedEntrySchema.safeParse({
     id: entry.id,
     category: entry.category,

@@ -92,7 +92,7 @@ describe("precise research translation restoration", () => {
   it("requires renewed explicit consent and preserves the first current-version acceptance time", async () => {
     await seed(db, "2026-10-21-v1");
     await expect(
-      query(db, `select * from public.allocate_validation_batch_v4('VAL_a','B_new',5,300,now())`),
+      query(db, `select * from public.allocate_validation_batch_v5('VAL_a','B_new',5,300,now())`),
     ).rejects.toThrow("consent_required");
     expect(
       await query(
@@ -176,7 +176,7 @@ describe("precise research translation restoration", () => {
     await seed();
     const calls = [
       `select public.record_attempt_consent_v2('VAL_a','${CONSENT_NOTICE_VERSION}',now())`,
-      `select * from public.allocate_validation_batch_v4('VAL_a','B_new',5,300,now())`,
+      `select * from public.allocate_validation_batch_v5('VAL_a','B_new',5,300,now())`,
       `select * from public.submit_validation_response_v3('R_1','B_1','D_1','correct_natural',null,null,null,now())`,
     ];
     for (const role of ["anon", "authenticated"] as const) {

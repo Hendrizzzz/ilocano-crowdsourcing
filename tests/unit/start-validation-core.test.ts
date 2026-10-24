@@ -87,7 +87,16 @@ function createScenarioDependencies(over: Scenario = {}) {
   const calls: string[] = [];
   const pool = over.pool ?? [datasetEntry("OD_1"), datasetEntry("OD_2")];
   const grants: AllocatedPlacement[] =
-    over.grants ?? pool.map((entry, index) => ({ entryId: entry.id, position: index + 1 }));
+    over.grants ??
+    pool.map((entry, index) => ({
+      entryId: entry.id,
+      position: index + 1,
+      category: "origin_destination",
+      instruction: `Langet an ti ${entry.id}.`,
+      origin: "Bangon",
+      destination: "Kablantayan",
+      transitMode: null,
+    }));
 
   const batchIdFor = (validatorId: string) => `${validatorId}-batch`;
   const storedBatch = (id: string): BatchRecord => ({

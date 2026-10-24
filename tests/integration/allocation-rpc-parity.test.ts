@@ -21,7 +21,7 @@ import {
  * =================================================================================================
  * WHY THIS FILE EXISTS, AND WHAT EACH HALF PROVES
  * =================================================================================================
- * `allocate_validation_batch_v4` moves the eligibility decision into SQL. That is a second
+ * `allocate_validation_batch_v5` moves the eligibility decision into SQL. That is a second
  * language for the methodology's most load-bearing predicate, and the repository record is
  * explicit that such a predicate drifts invisibly: allocation would quietly stop handing an
  * entry to enough validators, or start retiring one too early, and the research would record
@@ -49,8 +49,8 @@ import {
  * unobserved here; the hosted probes cover them after migration.
  */
 
-const MIGRATION = "20261024120000_fast_allocation_indexes_and_hash_order.sql";
-const FN = "public.allocate_validation_batch_v4";
+const MIGRATION = "20261024180000_fast_allocation_return_entries.sql";
+const FN = "public.allocate_validation_batch_v5";
 
 let db: TestDatabase;
 
@@ -615,7 +615,7 @@ describe("randomization across calls", () => {
     const rows = await query<{ prosrc: string }>(
       db,
       `select p.prosrc as prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-        where n.nspname = 'public' and p.proname = 'allocate_validation_batch_v4'`,
+        where n.nspname = 'public' and p.proname = 'allocate_validation_batch_v5'`,
     );
     const code = (rows[0]?.prosrc ?? "")
       .replace(/\/\*[\s\S]*?\*\//g, " ")
@@ -688,7 +688,7 @@ describe("the function's privilege posture", () => {
     // observe true, revoke, observe false again — proving the privilege reads see reality.
     // Self-contained: grants live outside truncateAll's reach, so the cleanup is part of the
     // test rather than left to the next file.
-    const target = "public.allocate_validation_batch_v4(text, text, integer, integer, timestamptz)";
+    const target = "public.allocate_validation_batch_v5(text, text, integer, integer, timestamptz)";
     await applySql(db, `grant execute on function ${target} to anon`, "grant to anon");
     const held = await query<{ held: boolean }>(
       db,
@@ -716,7 +716,7 @@ describe("the function's privilege posture", () => {
       db,
       `select p.prosecdef as secdef, p.proconfig as proconfig, p.proargnames as argnames
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-        where n.nspname = 'public' and p.proname = 'allocate_validation_batch_v4'`,
+        where n.nspname = 'public' and p.proname = 'allocate_validation_batch_v5'`,
     );
     // `prosecdef` is true for SECURITY DEFINER; this function must NOT be one.
     expect(procs[0]?.secdef).toBe(false);
@@ -733,6 +733,11 @@ describe("the function's privilege posture", () => {
       "p_created_at",
       "entry_id",
       "entry_position",
+      "entry_category",
+      "entry_instruction",
+      "entry_origin",
+      "entry_destination",
+      "entry_transit_mode",
     ]);
 
     // And the privilege itself, read from the catalogue rather than inferred from a call:
@@ -740,13 +745,13 @@ describe("the function's privilege posture", () => {
     for (const role of ["anon", "authenticated"]) {
       const held = await query<{ held: boolean }>(
         db,
-        `select has_function_privilege('${role}', 'public.allocate_validation_batch_v4(text, text, integer, integer, timestamptz)', 'EXECUTE') as held`,
+        `select has_function_privilege('${role}', 'public.allocate_validation_batch_v5(text, text, integer, integer, timestamptz)', 'EXECUTE') as held`,
       );
       expect(held[0]?.held, `${role} holds EXECUTE`).toBe(false);
     }
     const serviceHeld = await query<{ held: boolean }>(
       db,
-      `select has_function_privilege('service_role', 'public.allocate_validation_batch_v4(text, text, integer, integer, timestamptz)', 'EXECUTE') as held`,
+      `select has_function_privilege('service_role', 'public.allocate_validation_batch_v5(text, text, integer, integer, timestamptz)', 'EXECUTE') as held`,
     );
     expect(serviceHeld[0]?.held).toBe(true);
   });
