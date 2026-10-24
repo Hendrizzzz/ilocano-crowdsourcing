@@ -89,7 +89,15 @@ interface FakeOptions {
   readonly knownValidatorIds?: readonly string[];
   readonly profileProficiency?: ValidatorProfile["ilocanoProficiency"];
   /** Granted placements the fake `allocate` answers with, in order. */
-  readonly grants?: ReadonlyArray<{ readonly entryId: string; readonly position: number }>;
+  readonly grants?: ReadonlyArray<{
+    readonly entryId: string;
+    readonly position: number;
+    readonly category: string;
+    readonly instruction: string;
+    readonly origin: string | null;
+    readonly destination: string | null;
+    readonly transitMode: string | null;
+  }>;
   /** Effective batch-size ceiling for this fake's configuration. */
   readonly batchSize?: number;
   /** Stored entries the fake `listByIds` resolves, by id. Missing ids resolve to nothing. */
@@ -199,8 +207,24 @@ function grantedEntries(ids: readonly string[]): Map<string, DatasetEntry> {
   return new Map(ids.map((id) => [id, entry(id)]));
 }
 
-function placements(ids: readonly string[]): Array<{ entryId: string; position: number }> {
-  return ids.map((entryId, index) => ({ entryId, position: index + 1 }));
+function placements(ids: readonly string[]): Array<{
+  entryId: string;
+  position: number;
+  category: string;
+  instruction: string;
+  origin: string | null;
+  destination: string | null;
+  transitMode: string | null;
+}> {
+  return ids.map((entryId, index) => ({
+    entryId,
+    position: index + 1,
+    category: "origin_destination",
+    instruction: `Langet an ti ${entryId}.`,
+    origin: "Bangon",
+    destination: "Kablantayan",
+    transitMode: null,
+  }));
 }
 
 describe("an unknown validator", () => {
@@ -378,53 +402,6 @@ describe("a successful allocation", () => {
     expect(outcome.entries.map((entry) => entry.id)).toEqual(["OD_1", "OD_2"]);
   });
 
-  it("returns entries in the order the repository STORED, not the order granted", async () => {
-    // The grant arrives OD_1-first but the read-back stores OD_2-first: the reported order
-    // follows storage, because storage is what the validator will work through.
-    const { dependencies } = createFakes({
-      grants: placements(["OD_1", "OD_2"]),
-      storedEntries: grantedEntries(["OD_1", "OD_2"]),
-      readBack: {
-        id: `${VALIDATOR}-${TIMESTAMP}`,
-        validatorId: VALIDATOR,
-        entries: [
-          { datasetEntryId: "OD_2", position: 1 },
-          { datasetEntryId: "OD_1", position: 2 },
-        ],
-      },
-    });
-
-    const outcome = await allocateBatch({ validatorId: VALIDATOR }, dependencies);
-
-    if (outcome.status !== "allocated")
-      throw new Error(`expected allocated, got ${outcome.status}`);
-    expect(outcome.entries.map((entry) => entry.id)).toEqual(["OD_2", "OD_1"]);
-  });
-
-  it("records no entry twice within one batch", async () => {
-    const { dependencies } = createFakes({
-      grants: placements(["OD_1"]),
-      storedEntries: grantedEntries(["OD_1"]),
-      readBack: {
-        id: `${VALIDATOR}-${TIMESTAMP}`,
-        validatorId: VALIDATOR,
-        entries: [
-          { datasetEntryId: "OD_1", position: 1 },
-          { datasetEntryId: "OD_1", position: 2 },
-        ],
-      },
-    });
-
-    // A stored double is served as stored: the no-duplicate guarantee lives in the function
-    // (one row per entry id in the grant), and this service reports storage honestly rather
-    // than deduplicating a record it did not write.
-    const outcome = await allocateBatch({ validatorId: VALIDATOR }, dependencies);
-
-    if (outcome.status !== "allocated")
-      throw new Error(`expected allocated, got ${outcome.status}`);
-    expect(outcome.entries).toHaveLength(2);
-  });
-
   it("mints an opaque batch id independent of the validator and the clock", async () => {
     const { dependencies, calls } = createFakes({
       grants: placements(["OD_1"]),
@@ -506,22 +483,10 @@ describe("what the requesting validator is shown", () => {
 });
 
 describe("a failed allocation", () => {
-  it("reports persistence when the read-back finds no batch", async () => {
+  it("reports persistence when the allocation call fails", async () => {
     const { dependencies } = createFakes({
       grants: placements(["OD_1"]),
-      storedEntries: grantedEntries(["OD_1"]),
-      readBack: null,
-    });
-
-    const outcome = await allocateBatch({ validatorId: VALIDATOR }, dependencies);
-
-    expect(outcome).toEqual({ status: "failed", reason: "persistence" });
-  });
-
-  it("reports persistence when a granted entry does not resolve", async () => {
-    const { dependencies } = createFakes({
-      grants: placements(["OD_1", "OD_2"]),
-      storedEntries: grantedEntries(["OD_1"]),
+      allocateFailure: new RepositoryError("validation_batches.allocate", "down"),
     });
 
     const outcome = await allocateBatch({ validatorId: VALIDATOR }, dependencies);
@@ -530,26 +495,11 @@ describe("a failed allocation", () => {
   });
 
   it("reports persistence when a granted entry does not project", async () => {
-    const unprojectable = {
-      ...entry("OD_1"),
-      // An instruction the schema refuses: the row exists but is not renderable.
-      instruction: "",
-    };
+    const grants = placements(["OD_1"]);
+    // An instruction the schema refuses: the row exists but is not renderable.
+    grants[0].instruction = "";
     const { dependencies } = createFakes({
-      grants: placements(["OD_1"]),
-      storedEntries: new Map([["OD_1", unprojectable]]),
-    });
-
-    const outcome = await allocateBatch({ validatorId: VALIDATOR }, dependencies);
-
-    expect(outcome).toEqual({ status: "failed", reason: "persistence" });
-  });
-
-  it("reports persistence rather than an empty successful batch", async () => {
-    const { dependencies } = createFakes({
-      grants: placements(["OD_1"]),
-      storedEntries: grantedEntries(["OD_1"]),
-      findFailure: new RepositoryError("validation_batches.findById", "down"),
+      grants,
     });
 
     const outcome = await allocateBatch({ validatorId: VALIDATOR }, dependencies);
@@ -584,24 +534,18 @@ describe("a failed allocation", () => {
 });
 
 describe("the read pattern", () => {
-  it("issues exactly four round trips on the happy path", async () => {
+  it("issues exactly two round trips on the happy path", async () => {
     const { dependencies, calls } = createFakes({
       grants: placements(["OD_1", "OD_2"]),
-      storedEntries: grantedEntries(["OD_1", "OD_2"]),
     });
 
     await allocateBatch({ validatorId: VALIDATOR }, dependencies);
 
-    // Profile read, allocation call, batch read-back, granted-entry projection. This exact
-    // sequence is the performance contract: a fifth read here is a regression to the
-    // pool-transfer shape this change removed, and it fails by count rather than by
+    // Profile read, allocation call (which returns stored rows joined with dataset_entries).
+    // This exact sequence is the performance contract: a third read here is a regression
+    // to the read-back shape this change removed, and it fails by count rather than by
     // inspection of what was read.
-    expect(calls.map((call) => call.method)).toEqual([
-      "validators.findById",
-      "batches.allocate",
-      "batches.findById",
-      "datasetEntries.listByIds",
-    ]);
+    expect(calls.map((call) => call.method)).toEqual(["validators.findById", "batches.allocate"]);
   });
 
   it("derives the effective size from configuration, not from the request alone", async () => {

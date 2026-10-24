@@ -15,7 +15,7 @@ anonymous-attempt terminology, explicit consent, and pending-adjudication marker
 Website locale controls, locale persistence, and Filipino interface copy stay retired.
 
 The migration adds nullable `english_translation` and `filipino_translation` with
-blank and cannot-evaluate checks; installs `allocate_validation_batch_v3`,
+blank and cannot-evaluate checks; installs `allocate_validation_batch_v5`,
 `submit_validation_response_v3`, and `record_attempt_consent_v2`; and retires their
 judgment-only predecessors. New notice `2026-10-22-v2` explicitly discloses optional
 translations. Existing receipts remain unchanged until renewed explicit agreement;

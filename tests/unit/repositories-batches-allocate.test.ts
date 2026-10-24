@@ -75,7 +75,19 @@ const INPUT: AllocateBatchInput = {
 
 describe("SupabaseBatchesRepository.allocate", () => {
   it("calls the versioned function with the argument names the migration declares", async () => {
-    const harness = rpcHarness([rowsAre([{ entry_id: "OD_1", entry_position: 1 }])]);
+    const harness = rpcHarness([
+      rowsAre([
+        {
+          entry_id: "OD_1",
+          entry_position: 1,
+          entry_category: "origin_destination",
+          entry_instruction: "Langet an ti OD_1.",
+          entry_origin: "Bangon",
+          entry_destination: "Kablantayan",
+          entry_transit_mode: null,
+        },
+      ]),
+    ]);
 
     await harness.repository.allocate(INPUT);
 
@@ -84,7 +96,7 @@ describe("SupabaseBatchesRepository.allocate", () => {
     // keys — not just that it called something — is what catches a rename here.
     expect(harness.calls()).toEqual([
       {
-        fn: "allocate_validation_batch_v3",
+        fn: "allocate_validation_batch_v5",
         args: {
           p_validator_id: "VAL_a81d92c1",
           p_batch_id: "VAL_a81d92c1-2026-09-30T00:00:00.000Z",
@@ -99,16 +111,48 @@ describe("SupabaseBatchesRepository.allocate", () => {
   it("maps granted rows to placements in the returned order", async () => {
     const harness = rpcHarness([
       rowsAre([
-        { entry_id: "OD_3", entry_position: 1 },
-        { entry_id: "OD_1", entry_position: 2 },
+        {
+          entry_id: "OD_3",
+          entry_position: 1,
+          entry_category: "origin_destination",
+          entry_instruction: "Langet an ti OD_3.",
+          entry_origin: "Bangon",
+          entry_destination: "Kablantayan",
+          entry_transit_mode: null,
+        },
+        {
+          entry_id: "OD_1",
+          entry_position: 2,
+          entry_category: "origin_destination",
+          entry_instruction: "Langet an ti OD_1.",
+          entry_origin: "Bangon",
+          entry_destination: "Kablantayan",
+          entry_transit_mode: null,
+        },
       ]),
     ]);
 
     const placements = await harness.repository.allocate(INPUT);
 
     expect(placements).toEqual([
-      { entryId: "OD_3", position: 1 },
-      { entryId: "OD_1", position: 2 },
+      {
+        entryId: "OD_3",
+        position: 1,
+        category: "origin_destination",
+        instruction: "Langet an ti OD_3.",
+        origin: "Bangon",
+        destination: "Kablantayan",
+        transitMode: null,
+      },
+      {
+        entryId: "OD_1",
+        position: 2,
+        category: "origin_destination",
+        instruction: "Langet an ti OD_1.",
+        origin: "Bangon",
+        destination: "Kablantayan",
+        transitMode: null,
+      },
     ]);
   });
 

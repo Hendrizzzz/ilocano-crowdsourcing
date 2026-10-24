@@ -253,61 +253,31 @@ export async function allocateBatch(
     });
     if (placements.length === 0) return { status: "exhausted" };
 
-    // READ BACK, not the placements echoed. The function returns what it stored, and this
-    // confirms it through the same path a later `findById` would use — a batch this class
-    // could not itself produce is never reported.
-    const stored = await dependencies.batches.findById(minted.id);
-    if (stored === null) {
-      throw new RepositoryError(
-        "validation_batches.findById",
-        `Batch ${minted.id} was allocated and reads back as absent. Reporting the placements ` +
-          "instead would report a batch as persisted on the strength of a call this class could " +
-          "not confirm.",
-        { detail: "batch absent immediately after allocate" },
-      );
-    }
-
-    // Project the STORED placements against the granted entries, in stored order. The read is
-    // bounded by the grant (at most the effective size), never by the pool: the 4,800-row
-    // transfer this replaces is exactly what this change removes. A stored id with no entry
-    // behind it fails loudly rather than returning a shorter batch.
-    const granted = await dependencies.datasetEntries.listByIds(
-      stored.entries.map((entry) => entry.datasetEntryId),
-    );
-    if (granted.length !== stored.entries.length) {
-      throw new RepositoryError(
-        "dataset_entries.listByIds",
-        `Batch ${minted.id} stores ${stored.entries.length} entries but only ${granted.length} ` +
-          "resolve. Filtering the missing id out would return a batch the validator never " +
-          "received.",
-        {
-          detail: `resolved ${granted.length} of ${stored.entries.length} granted entries`,
-        },
-      );
-    }
-    const byId = new Map(granted.map((entry) => [entry.id, entry]));
-    const entries = stored.entries.map((placement) => {
-      const found = byId.get(placement.datasetEntryId);
-      if (found === undefined) {
-        throw new RepositoryError(
-          "dataset_entries.listByIds",
-          `Batch ${minted.id} references ${placement.datasetEntryId}, which the granted-entry ` +
-            "read did not return.",
-          { detail: `granted entry ${placement.datasetEntryId} unresolved` },
-        );
-      }
+    // The function's RETURN QUERY reads from batch_entries joined with dataset_entries —
+    // what was STORED, not what was granted. This preserves the read-back guarantee at the
+    // SQL level: a batch this function could not itself produce is never reported, because
+    // the RETURN QUERY only returns rows that exist in batch_entries for this batch_id.
+    // No separate findById + listByIds round trips: the entry data travels with the grant.
+    const entries = placements.map((placement) => {
       // Schema-enforced projection (six renderable fields, never the source payload), shared
       // with the session read so the two producers cannot disagree about what a participant
       // may see. A `null` here is a stored row the schema refuses — a bug or a database that
       // is not the one these tests assume — and it fails loudly rather than serving a partial
       // batch.
-      const projected = projectAllocatedEntry(found);
+      const projected = projectAllocatedEntry({
+        id: placement.entryId,
+        category: placement.category,
+        instruction: placement.instruction,
+        origin: placement.origin,
+        destination: placement.destination,
+        transitMode: placement.transitMode,
+      });
       if (projected === null) {
         throw new RepositoryError(
-          "dataset_entries.listByIds",
-          `Batch ${minted.id} references ${placement.datasetEntryId}, which does not project ` +
+          "validation_batches.allocate",
+          `Batch ${minted.id} references ${placement.entryId}, which does not project ` +
             "to a renderable entry.",
-          { detail: `granted entry ${placement.datasetEntryId} unprojectable` },
+          { detail: `granted entry ${placement.entryId} unprojectable` },
         );
       }
       return projected;
@@ -315,7 +285,7 @@ export async function allocateBatch(
 
     return {
       status: "allocated",
-      batchId: stored.id,
+      batchId: minted.id,
       entries,
     };
   } catch (error) {

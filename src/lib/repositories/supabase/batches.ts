@@ -116,7 +116,7 @@ export class SupabaseBatchesRepository implements BatchesRepository {
    * between. The version suffix is load-bearing — a future allocator is a new function, never
    * a redefinition — so the name is asserted whole, not composed from parts.
    */
-  private static readonly ALLOCATE_FUNCTION = "allocate_validation_batch_v3";
+  private static readonly ALLOCATE_FUNCTION = "allocate_validation_batch_v5";
 
   /**
    * Allocates a batch through the versioned function: one RPC call, granted placements back.
@@ -163,15 +163,17 @@ export class SupabaseBatchesRepository implements BatchesRepository {
     }
     const placements: AllocatedPlacement[] = [];
     for (const [index, row] of result.data.entries()) {
-      const entryId =
-        typeof row === "string" ? row : (row as { entry_id?: unknown } | null)?.entry_id;
+      const r = (typeof row === "object" && row !== null ? row : {}) as Record<string, unknown>;
+      const entryId = r.entry_id;
       // `entry_position`, not `position`: the latter is a reserved word in PostgreSQL and
       // cannot name an OUT parameter, which the migration that first used it learned from the
       // engine rather than from review.
-      const position =
-        typeof row === "object" && row !== null
-          ? (row as { entry_position?: unknown }).entry_position
-          : undefined;
+      const position = r.entry_position;
+      const category = r.entry_category;
+      const instruction = r.entry_instruction;
+      const origin = r.entry_origin;
+      const destination = r.entry_destination;
+      const transitMode = r.entry_transit_mode;
       if (typeof entryId !== "string" || entryId.length === 0) {
         throw new RepositoryError(
           OPS.allocate,
@@ -188,7 +190,20 @@ export class SupabaseBatchesRepository implements BatchesRepository {
           { detail: `unexpected rpc row shape at index ${index}` },
         );
       }
-      placements.push({ entryId, position });
+      if (typeof category !== "string" || typeof instruction !== "string") {
+        throw new RepositoryError(OPS.allocate, `${context} returned a row without entry data.`, {
+          detail: `unexpected rpc row shape at index ${index}`,
+        });
+      }
+      placements.push({
+        entryId,
+        position,
+        category,
+        instruction,
+        origin: typeof origin === "string" ? origin : null,
+        destination: typeof destination === "string" ? destination : null,
+        transitMode: typeof transitMode === "string" ? transitMode : null,
+      });
     }
     return placements;
   }
