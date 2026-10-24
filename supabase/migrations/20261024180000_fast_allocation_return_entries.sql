@@ -9,6 +9,39 @@
 -- allocate_validation_batch_v4 is superseded by v5, which returns entry data
 -- from stored rows so the application can skip the read-back round trips.
 
+-- Preconditions first, so applying this file to a database that cannot serve it fails with
+-- the missing piece NAMED rather than with a function that deploys and then fails per call.
+
+do $$
+declare
+  missing text[];
+begin
+  select array_agg(required.need)
+    into missing
+    from (
+      values
+        ('public.dataset_entries'),
+        ('public.validators'),
+        ('public.validations'),
+        ('public.validation_batches'),
+        ('public.batch_entries'),
+        ('public.entry_reservations')
+    ) as required(need)
+   where to_regclass(required.need) is null;
+
+  if missing is not null then
+    raise exception 'allocate_validation_batch_v5 precondition: missing relation(s): %',
+      array_to_string(missing, ', ');
+  end if;
+
+  if to_regprocedure('public.claim_entry_reservations(text, text[], integer)') is null then
+    raise exception 'allocate_validation_batch_v5 precondition: '
+      'public.claim_entry_reservations(text, text[], integer) is not installed; '
+      'apply the entry_reservations migration first';
+  end if;
+end
+$$;
+
 -- Drop v4 so the return type can change (CREATE OR REPLACE cannot alter OUT params).
 drop function if exists public.allocate_validation_batch_v4(text, text, integer, integer, timestamptz);
 
