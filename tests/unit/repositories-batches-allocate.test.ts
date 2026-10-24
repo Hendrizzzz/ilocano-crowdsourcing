@@ -84,7 +84,7 @@ describe("SupabaseBatchesRepository.allocate", () => {
     // keys — not just that it called something — is what catches a rename here.
     expect(harness.calls()).toEqual([
       {
-        fn: "allocate_validation_batch_v3",
+        fn: "allocate_validation_batch_v4",
         args: {
           p_validator_id: "VAL_a81d92c1",
           p_batch_id: "VAL_a81d92c1-2026-09-30T00:00:00.000Z",
