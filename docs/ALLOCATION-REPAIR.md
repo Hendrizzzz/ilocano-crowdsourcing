@@ -30,7 +30,8 @@ introduced, so reservation protection remains time-bounded by that lease.
    its own transaction. These install indexes and the historical v5 function; public traffic
    continues to use v3, never the faulty historical v5.
 3. Apply `20261025100000_atomic_validation_start.sql`, then
-   `20261025110000_allocation_readiness.sql`, each in its own transaction.
+   `20261025110000_allocation_readiness.sql`, then
+   `20261025130000_inline_allocation_text_predicate.sql`, each in its own transaction.
 4. Verify service-role execute permissions and anonymous/authenticated refusal, PostgREST
    schema visibility, `allocation_readiness_v1()` and a rollback-only allocation probe.
 5. Promote the matching application only after CI and the disposable concurrency job pass.
@@ -54,3 +55,41 @@ Its artifact records p50/p95/p99 including both HTTP calls and connection-pool q
 This measures the isolated CI database path. It does not measure Supabase Free CPU contention,
 Internet latency, Vercel cold starts or participant browser latency, and is not a two-second
 production guarantee. Local PGlite has one serialized connection and does not prove concurrency.
+
+## Recorded measurements
+
+[CI run 40202867171](https://github.com/edisonmalasan/ilocano-crowdsourcing/actions/runs/40202867171),
+application commit `ec87384`, disposable PostgreSQL/PostgREST with pool size 20 and one
+additional listener connection. Times below include both startup HTTP calls and queueing.
+
+| Stored fixture responses | Simultaneous starts | p50 | p95 | p99 | Failures / overlaps |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 40 | 612 ms | 696 ms | 697 ms | 0 / 0 |
+| 0 | 100 | 705 ms | 1,333 ms | 1,340 ms | 0 / 0 |
+| 4,800 | 40 | 690 ms | 875 ms | 876 ms | 0 / 0 |
+| 4,800 | 100 | 1,282 ms | 2,106 ms | 2,116 ms | 0 / 0 |
+
+Ten concurrent retries of one attempt produced one batch. Across all four distinct-attempt
+bursts, assignments were disjoint. Fixture responses exist only in that disposable service.
+
+Interleaved full-allocation `EXPLAIN ANALYZE` samples on that same runner measured SQL median
+18.638 ms for v3 and 19.395 ms for v6 with 4,800 responses. Thus v6 is not claimed to have faster
+SQL than v3: its benefits are safe concurrent selection, stored entry projection, and removing
+application round trips. The earlier v6 text helper prevented SQL inlining and incurred substantial
+per-response call overhead; the forward fix qualifies `pg_catalog.btrim` and allows inlining,
+while retaining the exact whitespace set and service-only permission. An optimizer regression
+checks the actual plan as well as functional whitespace parity.
+
+Hosted verification applied the two original prerequisite files and three forward repairs.
+Digests of all six research tables were unchanged across migration and rollback-only positive
+allocation/resume checks. No test response was inserted. The fixed corpus of 4,800 entries and
+124 existing responses produced byte-identical versions of all five export documents; a signed
+live dashboard ZIP matched the repository export. This is preservation evidence, not a claim
+that 124 attempts identify 124 people.
+
+Execution decisions: reuse the established checkout on `fix/` branches; execute the approved
+plan inline without OpenSpec; keep the quota transaction separate to avoid a shared-origin
+allocation lock; use ephemeral PostgreSQL CI because the local Docker daemon is unavailable;
+repair both start and direct-URL recovery; treat populated-corpus measurement as a release
+requirement. Remaining limits are the existing 30-minute lease and unmeasured production
+Free-tier/browser latency, including cold starts and shared CPU contention.
