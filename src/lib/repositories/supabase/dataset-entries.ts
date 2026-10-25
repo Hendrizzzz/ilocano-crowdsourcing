@@ -7,7 +7,6 @@ import {
   type RepositoryOperation,
 } from "@/lib/repositories";
 import { datasetEntrySchema, type DatasetEntry, type DatasetEntryId } from "@/schemas/dataset";
-import { isTransitModePair } from "@/lib/domain/transit-mode";
 
 import type { SupabaseClientLike } from "./client";
 import {
@@ -38,7 +37,6 @@ interface DatasetEntryRow {
   origin: unknown;
   destination: unknown;
   transit_mode: unknown;
-  transit_modes: unknown;
   source_payload: unknown;
   is_active: unknown;
   created_at: unknown;
@@ -62,31 +60,18 @@ const ENTRY_COLUMNS = [
   "origin",
   "destination",
   "transit_mode",
-  "transit_modes",
   "source_payload",
   "is_active",
   "created_at",
 ] as const satisfies readonly (keyof DatasetEntryRow)[];
 
-/**
- * Row ⇄ domain translation.
- *
- * `transitMode` is spelled out rather than derived, because this is the whole job of the module: a
- * `snake_case` column name must stop at this line. A SQL `NULL` for `origin`/`destination`/
- * `transit_mode` becomes the domain's `null`, which is how a category without a transit mode is
- * represented honestly instead of with a placeholder string. Double Transit Mode rows carry
- * their ordered pair in `transit_modes` with a null scalar; every other row carries the scalar
- * (or null) with a null pair. The domain schema validates the result, and the database CHECKs
- * refuse a row that mixes both columns or omits the pair where one belongs — so by the time a
- * row reaches this mapping the choice is already made, and this function reports rather than
- * guesses.
- */
+/** Read arrays from the private normalized view. The schema also accepts historical scalar/pair input. */
 function toDomain(
   row: Record<string, unknown>,
   context: string,
   operation: RepositoryOperation,
 ): DatasetEntry {
-  const pair = row.transit_modes ?? null;
+  const modeInput = row.transit_mode;
   return parseDomainValue(
     datasetEntrySchema,
     {
@@ -101,7 +86,7 @@ function toDomain(
       instruction: row.instruction,
       origin: row.origin ?? null,
       destination: row.destination ?? null,
-      transitMode: isTransitModePair(pair) ? [...pair] : (row.transit_mode ?? null),
+      transitMode: modeInput,
       createdAt: toIsoDateTime(row.created_at, "created_at", operation),
       isActive: row.is_active,
     },
@@ -173,7 +158,7 @@ export class SupabaseDatasetEntriesRepository implements DatasetEntriesRepositor
 
     const result = await awaitQuery(OPS.listActive, "dataset_entries.listActive", () => {
       let handle = this.client
-        .from("dataset_entries")
+        .from("dataset_entries_normalized")
         .select(ENTRY_COLUMNS.join(","), { count: "exact" })
         .eq("is_active", true);
 
@@ -225,7 +210,7 @@ export class SupabaseDatasetEntriesRepository implements DatasetEntriesRepositor
     for (let offset = 0; ; offset += PAGE_SIZE) {
       const result = await awaitQuery(OPS.listAllActive, context, () => {
         let handle = this.client
-          .from("dataset_entries")
+          .from("dataset_entries_normalized")
           .select(ENTRY_COLUMNS.join(","), { count: "exact" })
           .eq("is_active", true);
         if (options?.category !== undefined) {
@@ -279,7 +264,7 @@ export class SupabaseDatasetEntriesRepository implements DatasetEntriesRepositor
     // make "no such entry" arrive at the service as a failure.
     const result = await awaitQuery(OPS.findById, "dataset_entries.findById", () =>
       this.client
-        .from("dataset_entries")
+        .from("dataset_entries_normalized")
         .select(ENTRY_COLUMNS.join(","))
         .eq("id", id)
         .maybeSingle(),
@@ -304,7 +289,7 @@ export class SupabaseDatasetEntriesRepository implements DatasetEntriesRepositor
     if (ids.length === 0) return [];
 
     const result = await awaitQuery(OPS.listByIds, "dataset_entries.listByIds", () =>
-      this.client.from("dataset_entries").select(ENTRY_COLUMNS.join(",")).in("id", ids),
+      this.client.from("dataset_entries_normalized").select(ENTRY_COLUMNS.join(",")).in("id", ids),
     );
     const rows = readRows(result, OPS.listByIds, "dataset_entries.listByIds");
 

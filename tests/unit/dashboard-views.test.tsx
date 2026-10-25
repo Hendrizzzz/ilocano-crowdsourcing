@@ -76,7 +76,7 @@ const REVIEW: EntryReview = {
     instruction: "instruction for E5",
     origin: "origin of E5",
     destination: "destination of E5",
-    transitMode: "walking",
+    transitMode: ["walk"],
     createdAt: "2026-09-01T12:00:00.000Z",
     isActive: true,
   },
@@ -302,7 +302,7 @@ describe("EntryReviewView", () => {
       "instruction for E5",
       "origin of E5",
       "destination of E5",
-      "walking",
+      "walk",
       "Complete",
       "3 qualifying validations",
       "flagged for researcher review",
@@ -324,13 +324,13 @@ describe("EntryReviewView", () => {
             categoryName: "Double Transit Mode",
             origin: null,
             destination: "Abanao Square",
-            transitMode: ["jeepney", "walking"],
+            transitMode: ["jeepney", "walk"],
           },
         }}
       />,
     );
 
-    expect(html).toContain("jeepney + walking");
+    expect(html).toContain("jeepney + walk");
     expect(html).not.toContain("[object Object]");
   });
 

@@ -38,7 +38,7 @@ const entry = (id: string, category = "origin_destination"): DatasetEntry => ({
   instruction: `instruction for ${id}`,
   origin: null,
   destination: null,
-  transitMode: null,
+  transitMode: [],
   createdAt: AT("01"),
   isActive: true,
 });

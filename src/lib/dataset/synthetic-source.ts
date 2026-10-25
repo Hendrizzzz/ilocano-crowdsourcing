@@ -6,7 +6,7 @@ import {
   DATASET_CATEGORY_TABLE,
   parseCanonicalEntryId,
 } from "@/lib/domain/categories";
-import { isTransitMode, isTransitModePair, type TransitModeValue } from "@/lib/domain/transit-mode";
+import { TRANSIT_MODES, isTransitModePair, type TransitModeValue } from "@/lib/domain/transit-mode";
 
 /**
  * Parser for the immutable revised synthetic source dataset.
@@ -52,15 +52,10 @@ export const MERGED_SOURCE_ENTRIES_PER_CATEGORY = 800;
 /**
  * The transit-mode vocabulary for mode-bearing categories, stated once so the parser and its
  * tests cannot disagree about it. Null-mode categories (Destination Only, Origin +
- * Destination) carry no transit mode at all — `null` means unspecified transport, never a
+ * Destination) carry no transit mode at all — `[]` means unspecified transport, never a
  * default.
  */
-export const MODE_BEARING_TRANSIT_MODES = [
-  "walking",
-  "jeepney",
-  "taxi",
-  "private_vehicle",
-] as const;
+export const MODE_BEARING_TRANSIT_MODES = TRANSIT_MODES;
 
 /** Category slugs whose rows must carry no transit mode. */
 const NULL_MODE_CATEGORIES = new Set(["destination_only", "origin_destination"]);
@@ -211,9 +206,9 @@ function assertCategoryPurpose(
     refuse(`destination is required in category ${slug}, received null`);
   }
   if (NULL_MODE_CATEGORIES.has(slug)) {
-    if (data.transitMode !== null) {
+    if (data.transitMode.length !== 0) {
       refuse(
-        `transit_mode must be null in null-mode category ${slug}, received ${JSON.stringify(data.transitMode)}`,
+        `transit_mode must be [] in null-mode category ${slug}, received ${JSON.stringify(data.transitMode)}`,
       );
     }
     return;
@@ -230,16 +225,12 @@ function assertCategoryPurpose(
     return;
   }
   if (SINGLE_MODE_CATEGORIES.has(slug)) {
-    if (!isTransitMode(data.transitMode)) {
+    if (data.transitMode.length !== 1) {
       refuse(
         `transit_mode must be one of ${MODE_BEARING_TRANSIT_MODES.join(", ")} in category ${slug}, received ${JSON.stringify(data.transitMode)}`,
       );
     }
-  } else if (
-    !(MODE_BEARING_TRANSIT_MODES as readonly string[]).includes(
-      typeof data.transitMode === "string" ? data.transitMode : "",
-    )
-  ) {
+  } else if (data.transitMode.length > 1) {
     refuse(
       `transit_mode must be one of ${MODE_BEARING_TRANSIT_MODES.join(", ")} in category ${slug}, received ${JSON.stringify(data.transitMode)}`,
     );

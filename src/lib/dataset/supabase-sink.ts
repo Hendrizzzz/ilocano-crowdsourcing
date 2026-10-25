@@ -1,6 +1,5 @@
 import type { DatasetEntrySink, DatasetEntryWriteOutcome } from "@/lib/dataset/import-dataset";
 import type { ImportedDatasetEntry } from "@/lib/dataset/synthetic-source";
-import { isTransitModePair } from "@/lib/domain/transit-mode";
 import { RepositoryError } from "@/lib/repositories";
 import {
   awaitQuery,
@@ -8,54 +7,7 @@ import {
   type SupabaseRpcClientLike,
 } from "@/lib/repositories/supabase/rpc";
 
-/**
- * The production `DatasetEntrySink`: one database function call per entry.
- *
- * NO `import "server-only"` HERE, AND THE REASON IS A RUNTIME FACT
- * ----------------------------------------------------------------
- * The `server-only` package's entry point throws when it is evaluated outside a React Server
- * Component render, so a module carrying the marker cannot be loaded by a plain-Node process. The
- * caller — `scripts/import-dataset.ts` — is a plain-Node operator command, so this module could not
- * carry the marker. Task 3.3 says to verify that by LOADING the module rather than by reading it,
- * and `tests/unit/dataset-sink-loading.test.ts` does exactly that: it spawns Node against this
- * file's transitive imports and fails if evaluation throws.
- *
- * Nothing is given up by dropping the marker. This module holds no credential, opens no connection,
- * and reads no environment variable: it is handed a client. What it does hold is the ability to
- * name the import function, which is why `@/lib/repositories/supabase/rpc` is a privileged
- * specifier in `eslint.config.mjs` even though its contents warrant no secret.
- *
- * WHY A FUNCTION AND NOT `client.from("dataset_entries").upsert(...)`
- * -----------------------------------------------------------------
- * `src/lib/repositories/supabase/dataset-entries.ts` is a READ interface on purpose — "There is no
- * write method on purpose … imported entries are written by the importer's own upsert path, which is
- * a different concern and is not allowed to be reachable from a request path." This file is that
- * upsert path, and it is a different concern from the read repository for a second reason too: the
- * narrow `TableHandleLike` has no `upsert`, its `insert` takes no options, and PostgREST's own
- * `upsert` would REPLACE `instruction` — the one write this project must never perform.
- *
- * So the atomic, instruction-preserving statement lives in
- * `supabase/migrations/20261003120000_dataset_entries_import.sql` and its versioned successors
- * `supabase/migrations/20261005120000_merged_dataset_provenance.sql` (v2) and
- * `supabase/migrations/20261007120000_double_transit_mode.sql` (v3, pair-capable),
- * reached through `rpc`. The immutability guarantee is enforced by the statement's own update
- * list rather than by this file's discipline, which is the stronger of the two claims and the
- * one the research data needs.
- */
-
-/**
- * The database function's name, declared beside its only call site.
- *
- * Declared as a constant so a rename cannot silently become a different string at the call, and so
- * `tests/unit/dataset-sink.test.ts` can assert the function named here is the one the migration
- * creates.
- *
- * v3 carries the pair argument (`p_transit_modes`) the Double Transit Mode source
- * requires: scalar categories send `p_transit_mode` with `p_transit_modes` null, DTM rows send
- * `p_transit_mode` null with the ordered pair. v1 (`dataset_entries_import`) and v2
- * (`dataset_entries_import_v2`) stay deployed as history; nothing calls them anymore.
- */
-export const DATASET_ENTRIES_IMPORT_FUNCTION = "dataset_entries_import_v3";
+export const DATASET_ENTRIES_IMPORT_FUNCTION = "dataset_entries_import_v4";
 
 /**
  * A refusal, reported rather than thrown.
@@ -72,7 +24,7 @@ export const DATASET_ENTRIES_IMPORT_FUNCTION = "dataset_entries_import_v3";
  */
 export interface SupabaseDatasetEntrySinkOptions {
   /**
-   * `dataset_entries_import_v3` when the caller wants the default. Exposed so a test can prove the
+   * `dataset_entries_import_v4` when the caller wants the default. Exposed so a test can prove the
    * default rather than hard-code the string beside its own assertion of the default.
    */
   functionName?: string;
@@ -97,11 +49,7 @@ export class SupabaseDatasetEntrySink implements DatasetEntrySink {
   async upsert(entry: ImportedDatasetEntry): Promise<DatasetEntryWriteOutcome> {
     const context = `Importing dataset entry ${entry.id}`;
 
-    // Scalar categories travel in `p_transit_mode` with a null pair; Double Transit Mode
-    // travels as a null scalar with the ordered pair. Never both, never a joined string.
-    const pair = isTransitModePair(entry.transitMode) ? [...entry.transitMode] : null;
-    const scalar = pair !== null ? null : (entry.transitMode ?? null);
-
+    // v4 accepts one canonical array for every category; SQL owns legacy storage compatibility.
     const result = await awaitQuery("dataset_entries.import", context, () =>
       this.client.rpc(this.functionName, {
         p_id: entry.id,
@@ -111,8 +59,7 @@ export class SupabaseDatasetEntrySink implements DatasetEntrySink {
         p_instruction: entry.instruction,
         p_origin: entry.origin,
         p_destination: entry.destination,
-        p_transit_mode: scalar,
-        p_transit_modes: pair,
+        p_transit_mode: [...entry.transitMode],
         p_source_payload: entry.sourcePayload,
         p_is_active: true,
       }),

@@ -271,7 +271,7 @@ const ENTRY: DatasetEntry = {
   instruction: "Gemahen nga agpangide ti jeep.",
   origin: "Baguio",
   destination: "Bangco Sentral",
-  transitMode: null,
+  transitMode: [],
   createdAt: ISO_UTC,
   isActive: true,
 };
@@ -424,8 +424,7 @@ describe("SupabaseDatasetEntriesRepository", () => {
         category_name: "Double Transit Mode",
         origin: null,
         destination: "Abanao Square",
-        transit_mode: null,
-        transit_modes: ["jeepney", "walking"],
+        transit_mode: ["jeepney", "walk"],
       },
       error: null,
       count: null,
@@ -433,17 +432,17 @@ describe("SupabaseDatasetEntriesRepository", () => {
 
     const entry = await new SupabaseDatasetEntriesRepository(fake.client).findById("DTM_1");
 
-    expect(entry?.transitMode).toEqual(["jeepney", "walking"]);
+    expect(entry?.transitMode).toEqual(["jeepney", "walk"]);
   });
 
-  it("fetches the pair column, because a select without it would drop every DTM pair", async () => {
+  it("fetches the normalized array column for every cardinality", async () => {
     const fake = createFakeClient();
     fake.enqueue(rows([ENTRY_ROW], 1));
     await new SupabaseDatasetEntriesRepository(fake.client).listActive();
 
     const call = fake.lastCall();
     expect(call.method).toBe("select");
-    expect((call.columns ?? "").split(",")).toContain("transit_modes");
+    expect((call.columns ?? "").split(",")).toContain("transit_mode");
   });
 
   it("reads only active entries, of a category when one is given, and asks for an exact count", async () => {
@@ -455,7 +454,7 @@ describe("SupabaseDatasetEntriesRepository", () => {
     });
 
     const call = fake.lastCall();
-    expect(call.table).toBe("dataset_entries");
+    expect(call.table).toBe("dataset_entries_normalized");
     expect(call.filters).toEqual([
       { kind: "eq", column: "is_active", value: true },
       { kind: "eq", column: "category", value: "origin_destination" },

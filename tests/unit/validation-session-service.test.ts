@@ -125,7 +125,7 @@ function storedEntry(id: string, instruction: string): Record<string, unknown> {
     instruction,
     origin: "Baguio",
     destination: "Baguio",
-    transitMode: "jeepney",
+    transitMode: ["jeepney"],
     sourcePayload: { record_id: id },
     createdAt: NOW,
     isActive: true,
@@ -174,7 +174,7 @@ describe("opening a session for a batch that exists", () => {
           instruction: "Kayatko a mapan idiay Abanao Square.",
           origin: null,
           destination: "Abanao Square",
-          transitMode: ["jeepney", "walking"],
+          transitMode: ["jeepney", "walk"],
           createdAt: NOW,
           isActive: true,
         },
@@ -186,7 +186,7 @@ describe("opening a session for a batch that exists", () => {
     expect(outcome.status).toBe("presenting");
     if (outcome.status !== "presenting") throw new Error("unreachable");
     expect(outcome.session.entry.id).toBe("DTM_1");
-    expect(outcome.session.entry.transitMode).toEqual(["jeepney", "walking"]);
+    expect(outcome.session.entry.transitMode).toEqual(["jeepney", "walk"]);
   });
 
   it("reads the batch, THEN the completed set, THEN the entry — and no entry before the choice", async () => {
@@ -447,7 +447,7 @@ describe("every outcome that is NOT an entry", () => {
           instruction: `Sentence for ${id}.`,
           origin: "Baguio",
           destination: "Baguio",
-          transitMode: "jeepney",
+          transitMode: ["jeepney"],
           sourcePayload: { record_id: id },
           createdAt: NOW,
           isActive: true,

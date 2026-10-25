@@ -1,5 +1,23 @@
 # AGENTS.md
 
+## Transit metadata normalization (owner request, 2026-10-26)
+
+The owner explicitly approved a transit-only format revision of
+`data/merged-ilocano-synthetic-data.json`: `transit_mode` is always an ordered,
+duplicate-free array. Absence is `[]`, a singleton is e.g. `["walk"]`, and multiple
+modes retain source order. `walking` is normalized to `walk`; other mode labels
+remain `jeepney`, `taxi`, and `private_vehicle`. IDs, instructions, locations,
+category blocks, and entry order must remain unchanged. The source remains immutable
+outside this explicitly authorized metadata revision; its hash guard pins the new bytes
+and separately pins every non-transit field to the prior revision.
+
+Application and export boundaries expose arrays. The additive database migration uses
+the service-only `dataset_entries_normalized` view and versioned array import/start
+functions over preserved legacy scalar/pair storage, so old deployments remain compatible.
+The manual reset script is `supabase/scripts/reset-validation-progress.sql`; it is never
+a migration and must never run as part of deployment. See `docs/TRANSIT-NORMALIZATION.md`.
+This request authorizes adding and testing the reset script, not deleting production responses.
+
 ## Workflow selection and branch naming (owner update, 2026-10-22)
 
 OpenSpec is **optional and opt-in only**. Use it only when the user explicitly requests

@@ -47,7 +47,7 @@ export class SupabaseValidationStartRepository implements ValidationStartReposit
   async start(input: AllocateBatchInput) {
     const operation = "validation_batches.start";
     const result = await awaitQuery(operation, operation, () =>
-      this.client.rpc("start_validation_batch_v1", {
+      this.client.rpc("start_validation_batch_v2", {
         p_validator_id: input.validatorId,
         p_batch_id: input.batchId,
         p_batch_size: input.size,

@@ -75,7 +75,7 @@ function entry(id: string): DatasetEntry {
     instruction: `Langet an ti ${id}.`,
     origin: "Bangon",
     destination: "Kablantayan",
-    transitMode: null,
+    transitMode: [],
     createdAt: TIMESTAMP,
     isActive: true,
   };

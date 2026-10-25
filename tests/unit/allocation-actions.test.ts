@@ -68,7 +68,7 @@ function createRecordingDependencies(
     instruction: `Langet an ti ${entry.id}.`,
     origin: "Bangon",
     destination: "Kablantayan",
-    transitMode: null,
+    transitMode: [],
     createdAt: "2026-09-30T00:00:00.000Z",
     isActive: true,
   })) satisfies DatasetEntry[];

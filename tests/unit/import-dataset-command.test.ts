@@ -171,7 +171,7 @@ const entry = (id: string) => ({
   instruction: `instruction for ${id}`,
   origin: `origin of ${id}`,
   destination: `destination of ${id}`,
-  transitMode: "walking" as const,
+  transitMode: ["walk"] as const,
   sourcePayload: { id },
 });
 

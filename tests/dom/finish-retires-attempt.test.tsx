@@ -191,7 +191,7 @@ describe("FINISH retires the attempt in this browser session", () => {
         instruction: "Iti OD_1 ti ayanko ita.",
         origin: null,
         destination: null,
-        transitMode: null,
+        transitMode: [],
       },
       position: 1,
       total: 5,

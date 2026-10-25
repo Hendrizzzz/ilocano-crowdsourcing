@@ -80,7 +80,7 @@ const entry: DatasetEntry = {
   instruction: "Langet ti Bangon ti Mainit.",
   origin: "Bangon",
   destination: "Mainit",
-  transitMode: null,
+  transitMode: [],
   createdAt: TIMESTAMP,
   isActive: true,
 };
@@ -157,7 +157,7 @@ describe("static dataset definition and runtime response state are distinct type
       instruction: "Langet ti Sentro ti Kadaklapan.",
       origin: "Sentro",
       destination: "Kadaklapan",
-      transitMode: null,
+      transitMode: [],
     };
 
     // @ts-expect-error an input lacks the server-assigned fields a stored entry requires

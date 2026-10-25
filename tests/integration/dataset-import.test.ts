@@ -65,25 +65,9 @@ async function upsertWithParams(
   db: TestDatabase,
   entry: ImportedDatasetEntry,
 ): Promise<DatasetEntryWriteOutcome> {
-  const existing = await query<{ id: string }>(
+  const rows = await query<{ result: DatasetEntryWriteOutcome }>(
     db,
-    "select id from public.dataset_entries where id = $1",
-    [entry.id],
-  );
-  const pair = Array.isArray(entry.transitMode) ? [...entry.transitMode] : null;
-  await db.query(
-    `insert into public.dataset_entries
-       (id, category, source_entry_id, category_name, instruction, origin, destination,
-        transit_mode, transit_modes, source_payload)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
-     on conflict (id) do update set
-       category = excluded.category,
-       source_entry_id = excluded.source_entry_id,
-       category_name = excluded.category_name,
-       origin = excluded.origin,
-       destination = excluded.destination,
-       transit_mode = excluded.transit_mode,
-       transit_modes = excluded.transit_modes`,
+    `select dataset_entries_import_v4($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,true) result`,
     [
       entry.id,
       entry.category,
@@ -92,12 +76,11 @@ async function upsertWithParams(
       entry.instruction,
       entry.origin,
       entry.destination,
-      pair !== null ? null : entry.transitMode,
-      pair,
+      [...entry.transitMode],
       JSON.stringify(entry.sourcePayload),
-    ] as never[],
+    ],
   );
-  return existing.length > 0 ? "updated" : "inserted";
+  return rows[0].result;
 }
 
 describe("importing the merged synthetic dataset", () => {
@@ -149,7 +132,10 @@ describe("importing the merged synthetic dataset", () => {
     expect(result.inserted).toBe(4800);
     expect(result.updated).toBe(0);
 
-    const stored = await query<{ id: string }>(db, "select id from public.dataset_entries");
+    const stored = await query<{ id: string }>(
+      db,
+      "select id from public.dataset_entries_normalized",
+    );
     expect(stored).toHaveLength(4800);
 
     const expected = new Set<string>();
@@ -164,7 +150,7 @@ describe("importing the merged synthetic dataset", () => {
 
     const stored = await query<{ category: string; source_entry_id: number }>(
       db,
-      "select category, source_entry_id from public.dataset_entries",
+      "select category, source_entry_id from public.dataset_entries_normalized",
     );
     const byCategory = new Map<string, number[]>();
     for (const row of stored) {
@@ -192,46 +178,47 @@ describe("importing the merged synthetic dataset", () => {
 
     const stored = await query<{
       category: string;
-      transit_mode: string | null;
-      transit_modes: string[] | null;
-    }>(db, "select category, transit_mode, transit_modes from public.dataset_entries");
+      transit_mode: string[];
+    }>(db, "select category, transit_mode from public.dataset_entries_normalized");
     const counts = new Map<string, Map<string, number>>();
     for (const row of stored) {
       const modes = counts.get(row.category) ?? new Map<string, number>();
       const key =
-        row.transit_modes !== null
-          ? `pair:${row.transit_modes[0]}+${row.transit_modes[1]}`
-          : (row.transit_mode ?? "null");
+        row.transit_mode.length === 0
+          ? "null"
+          : row.transit_mode.length === 1
+            ? row.transit_mode[0]!
+            : `pair:${row.transit_mode[0]}+${row.transit_mode[1]}`;
       modes.set(key, (modes.get(key) ?? 0) + 1);
       counts.set(row.category, modes);
     }
     const expected: Record<string, Record<string, number>> = {
       destination_only: { null: 800 },
-      destination_transit_mode: { walking: 200, jeepney: 200, taxi: 200, private_vehicle: 200 },
+      destination_transit_mode: { walk: 200, jeepney: 200, taxi: 200, private_vehicle: 200 },
       origin_destination: { null: 800 },
       origin_destination_transit_mode: {
-        walking: 200,
+        walk: 200,
         jeepney: 200,
         taxi: 200,
         private_vehicle: 200,
       },
       complex_preference_expressions: {
-        walking: 200,
+        walk: 200,
         jeepney: 200,
         taxi: 200,
         private_vehicle: 200,
       },
       double_transit_mode: {
-        "pair:jeepney+walking": 50,
+        "pair:jeepney+walk": 50,
         "pair:jeepney+taxi": 100,
         "pair:jeepney+private_vehicle": 50,
-        "pair:walking+jeepney": 100,
-        "pair:walking+taxi": 50,
-        "pair:walking+private_vehicle": 50,
-        "pair:taxi+walking": 50,
+        "pair:walk+jeepney": 100,
+        "pair:walk+taxi": 50,
+        "pair:walk+private_vehicle": 50,
+        "pair:taxi+walk": 50,
         "pair:taxi+jeepney": 50,
         "pair:taxi+private_vehicle": 100,
-        "pair:private_vehicle+walking": 100,
+        "pair:private_vehicle+walk": 100,
         "pair:private_vehicle+jeepney": 50,
         "pair:private_vehicle+taxi": 50,
       },
@@ -246,7 +233,7 @@ describe("importing the merged synthetic dataset", () => {
 
     const stored = await query<{ id: string; instruction: string }>(
       db,
-      "select id, instruction from public.dataset_entries",
+      "select id, instruction from public.dataset_entries_normalized",
     );
     const byId = new Map(stored.map((row) => [row.id, row.instruction]));
 
@@ -265,12 +252,8 @@ describe("importing the merged synthetic dataset", () => {
       id: string;
       origin: string | null;
       destination: string | null;
-      transit_mode: string | null;
-      transit_modes: string[] | null;
-    }>(
-      db,
-      "select id, origin, destination, transit_mode, transit_modes from public.dataset_entries",
-    );
+      transit_mode: string[];
+    }>(db, "select id, origin, destination, transit_mode from public.dataset_entries_normalized");
     const byId = new Map(stored.map((row) => [row.id, row]));
 
     document.categories.forEach((block) => {
@@ -280,13 +263,7 @@ describe("importing the merged synthetic dataset", () => {
         expect(row?.destination).toBe(record.output.destination);
         // Taken from the file, never defaulted: the source genuinely varies these columns.
         // Scalars travel in `transit_mode`, Double Transit Mode pairs in `transit_modes`.
-        if (Array.isArray(record.output.transit_mode)) {
-          expect(row?.transit_mode).toBe(null);
-          expect(row?.transit_modes).toEqual(record.output.transit_mode);
-        } else {
-          expect(row?.transit_mode).toBe(record.output.transit_mode);
-          expect(row?.transit_modes).toBe(null);
-        }
+        expect(row?.transit_mode).toEqual(record.output.transit_mode);
       }
     });
   });
@@ -300,14 +277,13 @@ describe("importing the merged synthetic dataset", () => {
       id: string;
       origin: string | null;
       destination: string | null;
-      transit_mode: string | null;
-      transit_modes: string[] | null;
+      transit_mode: string[];
       source_payload: {
         output?: { origin?: unknown; destination?: unknown; transit_mode?: unknown };
       };
     }>(
       db,
-      "select id, origin, destination, transit_mode, transit_modes, source_payload from public.dataset_entries",
+      "select id, origin, destination, transit_mode, source_payload from public.dataset_entries_normalized",
     );
 
     expect(stored).toHaveLength(4800);
@@ -315,13 +291,7 @@ describe("importing the merged synthetic dataset", () => {
       expect(row.origin).toBe(row.source_payload.output?.origin);
       expect(row.destination).toBe(row.source_payload.output?.destination);
       const filed = row.source_payload.output?.transit_mode ?? null;
-      if (Array.isArray(filed)) {
-        expect(row.transit_mode).toBe(null);
-        expect(row.transit_modes).toEqual(filed);
-      } else {
-        expect(row.transit_mode).toBe(filed);
-        expect(row.transit_modes).toBe(null);
-      }
+      expect(row.transit_mode).toEqual(filed);
     }
   });
 
@@ -344,7 +314,7 @@ describe("importing the merged synthetic dataset", () => {
 
     const stored = await query<{ source_payload: Record<string, unknown> }>(
       db,
-      "select source_payload from public.dataset_entries where id = $1",
+      "select source_payload from public.dataset_entries_normalized where id = $1",
       [entries[0]!.id],
     );
     expect(stored[0]?.source_payload).toEqual(entries[0]!.sourcePayload);
@@ -364,7 +334,7 @@ describe("importing the merged synthetic dataset", () => {
 
     const count = await query<{ count: number }>(
       db,
-      "select count(*)::int as count from public.dataset_entries",
+      "select count(*)::int as count from public.dataset_entries_normalized",
     );
     expect(count[0]?.count).toBe(4800);
   });
@@ -377,7 +347,7 @@ describe("importing the merged synthetic dataset", () => {
     const firstId = "D_1";
     const stored = await query<{ instruction: string }>(
       db,
-      "select instruction from public.dataset_entries where id = $1",
+      "select instruction from public.dataset_entries_normalized where id = $1",
       [firstId],
     );
     const original = stored[0]!.instruction;
@@ -392,11 +362,11 @@ describe("importing the merged synthetic dataset", () => {
     };
     expect(original).not.toBe("");
     expect(mutated.instruction).not.toBe(original);
-    await upsertWithParams(db, mutated);
+    await expect(upsertWithParams(db, mutated)).rejects.toThrow(/instruction_diverged/);
 
     const after = await query<{ instruction: string }>(
       db,
-      "select instruction from public.dataset_entries where id = $1",
+      "select instruction from public.dataset_entries_normalized where id = $1",
       [firstId],
     );
     expect(after[0]?.instruction).toBe(original);

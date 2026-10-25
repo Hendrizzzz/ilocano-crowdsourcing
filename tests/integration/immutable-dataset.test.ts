@@ -36,7 +36,8 @@ const DATASET_PATH = path.resolve(process.cwd(), "data", "merged-ilocano-synthet
  * that the immutable research source changed. It must not be updated casually to silence a
  * failure.
  */
-const EXPECTED_SHA256 = "57fbe5ae686523ad8529a98147c7b027a9d2b16e0f669e70f3783bd27e59649b";
+// Owner explicitly approved transit-only array normalization on 2026-10-26.
+const EXPECTED_SHA256 = "bc8db9057f6a610d70281712848a5e73f282e2d2f5c813f8084ff576b7558f7e";
 
 const EXPECTED_CATEGORIES = [
   "Destination Only",
@@ -81,6 +82,26 @@ async function readBlocks(): Promise<RawDatasetBlock[]> {
 }
 
 describe("immutable research source", () => {
+  it("uses canonical transit arrays without changing any other source field", async () => {
+    const document = JSON.parse((await readDatasetBytes()).toString("utf8")) as {
+      categories: RawDatasetBlock[];
+    };
+    for (const category of document.categories)
+      for (const entry of category.entries) {
+        const modes = entry.output.transit_mode;
+        expect(Array.isArray(modes)).toBe(true);
+        if (!Array.isArray(modes)) throw new Error("transit_mode must be an array");
+        expect(new Set(modes).size).toBe(modes.length);
+        expect(modes.every((m) => ["walk", "jeepney", "taxi", "private_vehicle"].includes(m))).toBe(
+          true,
+        );
+        delete (entry.output as Partial<RawDatasetRecord["output"]>).transit_mode;
+      }
+    // Owner-approved format revision, 2026-10-26. Pin every non-transit source field to its prior value.
+    expect(sha256(Buffer.from(JSON.stringify(document)))).toBe(
+      "e7e1fc7a53ab0d1b7c3bb9c18ebe6211f2fa4bb0ce74356e01a94966b63741d9",
+    );
+  });
   it("has not been modified", async () => {
     const bytes = await readDatasetBytes();
     expect(sha256(bytes)).toBe(EXPECTED_SHA256);

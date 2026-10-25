@@ -40,7 +40,7 @@ const ALLOCATED: AllocationOutcome = {
       instruction: "Pumunta iti Baguio Athletic Bowl.",
       origin: "Baguio",
       destination: "Baguio",
-      transitMode: "jeepney",
+      transitMode: ["jeepney"],
     }),
   ],
 };

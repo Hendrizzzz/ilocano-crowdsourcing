@@ -43,7 +43,7 @@ const entry = (id: string): DatasetEntry => ({
   instruction: `instruction for ${id}`,
   origin: `origin of ${id}`,
   destination: `destination of ${id}`,
-  transitMode: null,
+  transitMode: [],
   createdAt: AT("01"),
   isActive: true,
 });
@@ -381,7 +381,7 @@ describe("grouped validated document", () => {
     category: DatasetEntry["category"],
     sourceEntryId: number,
     categoryName: string,
-    transitMode: DatasetEntry["transitMode"] = null,
+    transitMode: DatasetEntry["transitMode"] = [],
   ): DatasetEntry {
     return {
       id,
@@ -489,16 +489,16 @@ describe("grouped validated document", () => {
         63,
         "Origin + Destination + Transit Mode",
       ),
-      transitMode: "private_vehicle",
+      transitMode: ["private_vehicle"],
     };
     const sources = [completeSource(privateEntry, "rv0", "VAL_00000000")];
 
     const dataset = buildValidatedDataset([privateEntry], sources);
     const record = flattenValidatedGroups(dataset)[0];
 
-    expect(record?.output.transit_mode).toBe("private_vehicle");
-    expect(validatedCsvRow(record as ValidatedRecord).transit_mode).toBe("private_vehicle");
-    expect(JSON.stringify(dataset)).toContain('"transit_mode":"private_vehicle"');
+    expect(record?.output.transit_mode).toEqual(["private_vehicle"]);
+    expect(validatedCsvRow(record as ValidatedRecord).transit_mode).toBe('["private_vehicle"]');
+    expect(JSON.stringify(dataset)).toContain('"transit_mode":["private_vehicle"]');
   });
 
   it("preserves a Double Transit Mode pair in both forms without selecting a mode", () => {
@@ -506,7 +506,7 @@ describe("grouped validated document", () => {
       ...completeEntry("DTM_1", "double_transit_mode", 1, "Double Transit Mode"),
       origin: null,
       destination: "Abanao Square",
-      transitMode: ["jeepney", "walking"],
+      transitMode: ["jeepney", "walk"],
     };
     const sources = [completeSource(pairEntry, "rv0", "VAL_00000000")];
 
@@ -514,9 +514,9 @@ describe("grouped validated document", () => {
     const record = flattenValidatedGroups(dataset)[0];
 
     // JSON carries the ordered array; CSV carries the compact-JSON cell; neither selects a mode.
-    expect(record?.output.transit_mode).toEqual(["jeepney", "walking"]);
-    expect(validatedCsvRow(record as ValidatedRecord).transit_mode).toBe('["jeepney","walking"]');
-    expect(JSON.stringify(dataset)).toContain('"transit_mode":["jeepney","walking"]');
+    expect(record?.output.transit_mode).toEqual(["jeepney", "walk"]);
+    expect(validatedCsvRow(record as ValidatedRecord).transit_mode).toBe('["jeepney","walk"]');
+    expect(JSON.stringify(dataset)).toContain('"transit_mode":["jeepney","walk"]');
     // The group triple establishes the sixth category.
     const group = dataset.categories.find(
       (candidate) => candidate.category === "double_transit_mode",
@@ -550,7 +550,7 @@ describe("validated CSV document", () => {
       self_reported_proficiency: "native",
       english_translation: 'Go north, then say "here"',
       filipino_translation: "Pumunta, ka",
-      output: { origin: null, destination: null, transit_mode: null },
+      output: { origin: null, destination: null, transit_mode: [] },
       source_response_id: "rv99",
       source_attempt_id: "VAL_00000009",
       needs_review: true,

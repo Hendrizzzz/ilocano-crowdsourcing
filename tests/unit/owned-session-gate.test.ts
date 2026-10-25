@@ -121,7 +121,7 @@ function storedEntry(id: string, instruction: string): Record<string, unknown> {
     instruction,
     origin: "Baguio",
     destination: "Baguio",
-    transitMode: "jeepney",
+    transitMode: ["jeepney"],
     sourcePayload: { record_id: id },
     createdAt: NOW,
   };

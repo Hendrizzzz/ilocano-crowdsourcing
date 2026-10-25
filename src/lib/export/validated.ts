@@ -412,8 +412,8 @@ export function validatedCsvRow(record: ValidatedRecord): ValidatedCsvRow {
     filipino_translation: record.filipino_translation,
     origin: record.output.origin,
     destination: record.output.destination,
-    // Scalars travel bare; a Double Transit Mode pair travels as compact JSON
-    // (`["jeepney","walking"]`), never as an ambiguous joined string.
+    // Transit metadata always travels as compact JSON.
+    // Arrays of every cardinality use JSON ([], ["walk"], ["jeepney","walk"]).
     transit_mode: serializeTransitModeCsvCell(record.output.transit_mode),
     source_response_id: record.source_response_id,
     source_attempt_id: record.source_attempt_id,

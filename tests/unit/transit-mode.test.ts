@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import {
   formatTransitModeValue,
   isTransitMode,
@@ -12,130 +11,69 @@ import {
   transitModeValueSchema,
 } from "@/lib/domain/transit-mode";
 
-describe("the transit-mode vocabulary", () => {
-  it("holds exactly the four approved modes", () => {
-    expect([...TRANSIT_MODES]).toEqual(["walking", "jeepney", "taxi", "private_vehicle"]);
+describe("canonical transit arrays", () => {
+  it("uses walk and retains the other mode labels", () => {
+    expect([...TRANSIT_MODES]).toEqual(["walk", "jeepney", "taxi", "private_vehicle"]);
+    for (const mode of TRANSIT_MODES) expect(isTransitMode(mode)).toBe(true);
+    for (const bad of ["walking", "bus", "", 42, null]) expect(isTransitMode(bad)).toBe(false);
   });
-
-  it("accepts each approved mode and refuses anything else", () => {
-    for (const mode of ["walking", "jeepney", "taxi", "private_vehicle"]) {
-      expect(isTransitMode(mode)).toBe(true);
-    }
-    for (const bad of ["bus", "car", "Walking", "", null, undefined, 42, ["walking"]]) {
-      expect(isTransitMode(bad)).toBe(false);
-    }
+  it.each([
+    [null, []],
+    [undefined, []],
+    [[], []],
+    ["walking", ["walk"]],
+    ["walk", ["walk"]],
+    ["taxi", ["taxi"]],
+    [["walk"], ["walk"]],
+    [
+      ["walking", "jeepney"],
+      ["walk", "jeepney"],
+    ],
+    [
+      ["walking", "walk", "jeepney", "jeepney"],
+      ["walk", "jeepney"],
+    ],
+    [
+      ["jeepney", "walk", "taxi"],
+      ["jeepney", "walk", "taxi"],
+    ],
+  ])("normalizes %j to %j", (raw, expected) => {
+    expect(transitModeValueSchema.parse(raw)).toEqual(expected);
   });
-});
-
-describe("isTransitModePair", () => {
-  it("accepts an ordered pair of two distinct approved modes", () => {
-    expect(isTransitModePair(["jeepney", "walking"])).toBe(true);
-    expect(isTransitModePair(["walking", "jeepney"])).toBe(true);
-    expect(isTransitModePair(["taxi", "private_vehicle"])).toBe(true);
+  it("rejects unknown labels and malformed values rather than dropping them", () => {
+    for (const bad of [42, {}, [null], "bus", ["walk", "bus"], [" walk "]])
+      expect(transitModeValueSchema.safeParse(bad).success).toBe(false);
   });
-
-  it("rejects a one-mode array", () => {
-    expect(isTransitModePair(["walking"])).toBe(false);
+  it("recognizes only normalized arrays as canonical values", () => {
+    for (const good of [[], ["walk"], ["jeepney", "walk"]])
+      expect(isTransitModeValue(good)).toBe(true);
+    for (const bad of [null, "walk", ["walking"], ["walk", "walk"], ["bus"]])
+      expect(isTransitModeValue(bad)).toBe(false);
   });
-
-  it("rejects a three-mode array", () => {
-    expect(isTransitModePair(["walking", "jeepney", "taxi"])).toBe(false);
+  it("keeps the category-specific distinct-pair check", () => {
+    expect(isTransitModePair(["jeepney", "walk"])).toBe(true);
+    for (const bad of [[], ["walk"], ["walk", "walk"], ["walk", "jeepney", "taxi"]])
+      expect(isTransitModePair(bad)).toBe(false);
+    expect(transitModePairSchema.safeParse(["walk", "walk"]).success).toBe(false);
   });
-
-  it("rejects a duplicated pair", () => {
-    expect(isTransitModePair(["walking", "walking"])).toBe(false);
+  it("renders empty, single and multiple arrays without changing presentation", () => {
+    expect(formatTransitModeValue([])).toBe(null);
+    expect(formatTransitModeValue(["taxi"])).toBe("taxi");
+    expect(formatTransitModeValue(["jeepney", "walk"])).toBe("jeepney + walk");
   });
-
-  it("rejects invalid vocabulary", () => {
-    expect(isTransitModePair(["bus", "taxi"])).toBe(false);
-    expect(isTransitModePair(["walking", "car"])).toBe(false);
-  });
-
-  it("rejects non-arrays", () => {
-    expect(isTransitModePair("walking")).toBe(false);
-    expect(isTransitModePair(null)).toBe(false);
-    expect(isTransitModePair(undefined)).toBe(false);
-  });
-});
-
-describe("isTransitModeValue", () => {
-  it("accepts null, a scalar, and a pair", () => {
-    expect(isTransitModeValue(null)).toBe(true);
-    expect(isTransitModeValue("jeepney")).toBe(true);
-    expect(isTransitModeValue(["jeepney", "walking"])).toBe(true);
-  });
-
-  it("rejects malformed values", () => {
-    expect(isTransitModeValue(["walking"])).toBe(false);
-    expect(isTransitModeValue(["walking", "walking"])).toBe(false);
-    expect(isTransitModeValue("bus")).toBe(false);
-    expect(isTransitModeValue(42)).toBe(false);
-  });
-});
-
-describe("transitModeValueSchema", () => {
-  it("parses null, scalars, and ordered pairs", () => {
-    expect(transitModeValueSchema.parse(null)).toBe(null);
-    expect(transitModeValueSchema.parse("taxi")).toBe("taxi");
-    expect(transitModeValueSchema.parse(["jeepney", "walking"])).toEqual(["jeepney", "walking"]);
-  });
-
-  it("defaults an omitted key to null", () => {
-    const parsed = transitModeValueSchema.parse(undefined);
-    expect(parsed).toBe(null);
-  });
-
-  it("rejects one-mode, three-mode, duplicated, and out-of-vocabulary values", () => {
-    for (const bad of [
-      ["walking"],
-      ["walking", "jeepney", "taxi"],
-      ["walking", "walking"],
-      ["bus", "taxi"],
-      "bus",
-    ]) {
-      expect(transitModeValueSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
-    }
-  });
-
-  it("rejects a duplicated pair at the pair schema", () => {
-    expect(transitModePairSchema.safeParse(["taxi", "taxi"]).success).toBe(false);
-  });
-});
-
-describe("formatTransitModeValue", () => {
-  it("renders a scalar as itself and a pair as both modes", () => {
-    expect(formatTransitModeValue("jeepney")).toBe("jeepney");
-    expect(formatTransitModeValue(["jeepney", "walking"])).toBe("jeepney + walking");
-    expect(formatTransitModeValue(null)).toBe(null);
-  });
-});
-
-describe("the CSV pair cell", () => {
-  it("serializes a pair as compact JSON and parses it back in order", () => {
-    expect(serializeTransitModeCsvCell(["jeepney", "walking"])).toBe('["jeepney","walking"]');
-    expect(parseTransitModeCsvCell('["jeepney","walking"]')).toEqual(["jeepney", "walking"]);
-    // Order preserved, not sorted: reversed source stays reversed.
-    expect(serializeTransitModeCsvCell(["walking", "jeepney"])).toBe('["walking","jeepney"]');
-    expect(parseTransitModeCsvCell('["walking","jeepney"]')).toEqual(["walking", "jeepney"]);
-  });
-
-  it("round-trips scalars and nulls", () => {
-    expect(serializeTransitModeCsvCell("taxi")).toBe("taxi");
-    expect(parseTransitModeCsvCell("taxi")).toBe("taxi");
-    expect(serializeTransitModeCsvCell(null)).toBe(null);
-    expect(parseTransitModeCsvCell(null)).toBe(null);
-    expect(parseTransitModeCsvCell("")).toBe(null);
-  });
-
-  it("never produces an ambiguous joined cell", () => {
-    const cell = serializeTransitModeCsvCell(["jeepney", "walking"]);
-    expect(cell).not.toContain("jeepney, walking");
-    expect(cell).not.toContain("jeepney / walking");
-  });
-
-  it("refuses a malformed cell as absence rather than guessing", () => {
-    expect(parseTransitModeCsvCell("jeepney, walking")).toBe(null);
-    expect(parseTransitModeCsvCell('["walking"]')).toBe(null);
-    expect(parseTransitModeCsvCell('["bus","taxi"]')).toBe(null);
+  it.each([[], ["walk"], ["jeepney", "walk"]] as const)(
+    "round-trips every array cardinality through a JSON CSV cell",
+    (...modes) => {
+      const value = [...modes];
+      const cell = serializeTransitModeCsvCell(value);
+      expect(cell).toBe(JSON.stringify(value));
+      expect(parseTransitModeCsvCell(cell)).toEqual(value);
+    },
+  );
+  it("can still read legacy CSV null and scalar cells", () => {
+    expect(parseTransitModeCsvCell(null)).toEqual([]);
+    expect(parseTransitModeCsvCell("")).toEqual([]);
+    expect(parseTransitModeCsvCell("walking")).toEqual(["walk"]);
+    expect(parseTransitModeCsvCell('["walking","jeepney","walking"]')).toEqual(["walk", "jeepney"]);
   });
 });
