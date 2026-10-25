@@ -11,6 +11,7 @@ import { SupabaseOperationalEventsRepository } from "./operational-events";
 import { SupabaseSignInAttemptsRepository } from "./sign-in-attempts";
 import { SupabaseValidationsRepository } from "./validations";
 import { SupabaseValidatorsRepository } from "./validators";
+import { SupabaseValidationStartRepository } from "./validation-start";
 import { SupabaseSecurityRepository } from "./security";
 
 /**
@@ -196,3 +197,9 @@ export function createSignInAttemptsRepository(
 }
 
 export type SupabaseRepositories = ReturnType<typeof createSupabaseRepositories>;
+
+export function createValidationStartRepository(
+  admin: AdminSupabaseClient = createAdminSupabaseClient(),
+) {
+  return new SupabaseValidationStartRepository(asNarrowClient(admin));
+}

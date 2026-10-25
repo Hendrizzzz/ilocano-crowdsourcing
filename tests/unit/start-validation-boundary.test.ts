@@ -47,9 +47,9 @@ describe("the start orchestration reaches persistence only through the existing 
   it("the wrapper builds privileged repositories server-side and nothing else", () => {
     const contents = readFileSync(WRAPPER_PATH, "utf8");
 
-    expect(contents).toContain("createSupabaseRepositories");
+    expect(contents).toContain("createValidationStartRepository");
     expect(contents).toContain("getServerEnv");
-    expect(contents).toContain("runStartValidation");
+    expect(contents).toContain("runAtomicStartValidation");
     // The browser never calls the allocation function directly: the wrapper reaches it
     // only through the core, and names no RPC itself.
     expect(contents).not.toMatch(/\.rpc\(/);

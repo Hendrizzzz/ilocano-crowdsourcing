@@ -13,14 +13,15 @@ Stage one restores only the application allocation adapter/service and matching 
 Historical SQL stays in Git. A production-like v3-only database must serve allocations.
 
 Stage two introduces corrected forward SQL: allocation v6 returns stored entry data,
-including ordered transit-mode pairs, and a start-or-resume RPC combines quota, screening,
+including ordered transit-mode pairs, and a start-or-resume RPC combines screening,
 consent, recovery, allocation and first-entry presentation. Repeated starts for one attempt
 serialize and recover its existing work; independent attempts do not share a global lock.
 Candidates locked by other allocation transactions can be skipped, while reservation
 primary-key arbitration remains authoritative. Expired recovery work must reacquire its
 pending leases before being presented; work held by another attempt is not shown.
 
-The application should perform one database RPC for a normal start. It must distinguish
+The application performs two database RPCs for a normal start: the shared quota check commits
+before the atomic start, so its network-origin lock cannot serialize classroom allocations. It must distinguish
 temporary reservation contention from actual exhaustion. A lost acknowledgment must not
 produce a second unfinished batch on retry. The result exposes only the existing first-entry
 presentation fields, never source payloads or privileged credentials.

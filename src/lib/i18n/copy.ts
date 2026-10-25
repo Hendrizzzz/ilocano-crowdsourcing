@@ -134,8 +134,10 @@ export const ENGLISH_COPY = {
   "validateStart.failure.invalid":
     "We could not recognise this browser as a validator, and no batch was created. Answer the " +
     "Ilocano question first.",
+  "validateStart.failure.busy":
+    "These sentences are being assigned right now. Try again in a moment.",
   "validateStart.failure.persistence":
-    "Your sentences did not come through just now, and no batch was created. Try again in a moment.",
+    "Your sentences did not come through just now. Try again to recover your batch.",
   "validateStart.failure.throttled":
     "Too many tries just now, and no batch was created. Wait a moment, then try again.",
   "validateStart.screeningRequired":
@@ -186,7 +188,7 @@ export const ENGLISH_COPY = {
     "We could not recognise this browser as a validator, so no new batch was created. Answer " +
     "the Ilocano question first.",
   "validate.finished.failure.persistence":
-    "Your next batch did not come through just now, and none was created. Everything you " +
+    "Your next batch did not come through just now. Try again to recover it. Everything you " +
     "already submitted is unchanged.",
   "validate.finished.failure.throttled":
     "Too many tries just now, and no new batch was created. Everything you already submitted " +

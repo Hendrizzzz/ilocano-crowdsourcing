@@ -31,6 +31,8 @@ new `tests/integration/allocation-v3-compatibility.test.ts`.
 Interface: `allocate(AllocateBatchInput): Promise<readonly {entryId:string;position:number}[]>`,
 with the existing read-back/projection service restoring the original domain result.
 
+Completed as PR #248; v3-only regression, 2,479 tests, build and CI passed; production deployed.
+
 - [ ] Add a v3-only real SQL fixture and invoke the production repository; observe missing-function failure.
 - [ ] Restore the four application files to the pre-247 contract and corresponding regression fixtures.
 - [ ] Verify allocation/recovery, all categories, ownership and consent; run static checks, complete suites and build.
@@ -51,11 +53,12 @@ scalar transit mode and `entry_transit_modes text[]`. No source payload.
 
 Files: new forward migration, start repository/service boundary, action wrapper and unit/DOM tests.
 Interface: `start_validation_batch_v1` accepts attempt, minted batch identity, configured size/TTL,
-timestamp and server HMAC rate keys; returns one status row with the existing first-entry presentation.
+timestamp; returns one status object with the existing first-entry presentation.
+The existing shared quota RPC commits separately before start so its origin lock does not span allocation.
 Normal startup returns `started`/`resumed`, while `busy` and `exhausted` remain distinct.
 
 - [ ] Add failing tests for duplicate starts, lost acknowledgment, expired/reclaimed leases, and absence of follow-up reads.
-- [ ] Combine consent/screening/quota/recovery/allocation and presentation in one transaction with per-attempt locking.
+- [ ] Combine consent/screening/recovery/allocation and presentation in one transaction with per-attempt locking.
 - [ ] Reacquire recovery leases atomically; skip recovery work currently held elsewhere; preserve prior records.
 - [ ] Replace redundant application queries, preserve UI controls, and handle temporary busy/retry honestly.
 - [ ] Run focused and complete verification; commit.

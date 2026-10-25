@@ -31,6 +31,7 @@ export { SupabaseSignInAttemptsRepository } from "./sign-in-attempts";
 export { SupabaseValidatorsRepository } from "./validators";
 export { SupabaseValidationsRepository } from "./validations";
 export {
+  createValidationStartRepository,
   createSignInAttemptsRepository,
   createSupabaseRepositories,
   type SupabaseRepositories,
