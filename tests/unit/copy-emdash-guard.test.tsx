@@ -36,7 +36,7 @@ describe("product copy carries no em dash except the site title", () => {
         instruction: "Mapan idiay Abanao Square.",
         origin: null,
         destination: null,
-        transitMode: null,
+        transitMode: [],
         createdAt: "2026-09-01T12:00:00.000Z",
         isActive: true,
       },

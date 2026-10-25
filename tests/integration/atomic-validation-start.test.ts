@@ -194,11 +194,11 @@ it("uses the production repository with one RPC and no follow-up table reads", a
       throw new Error("Unexpected readback");
     },
     async rpc(name, args) {
-      expect(name).toBe("start_validation_batch_v1");
+      expect(name).toBe("start_validation_batch_v2");
       calls++;
       const rows = await query<{ result: unknown }>(
         db,
-        `select start_validation_batch_v1($1,$2,$3,$4,$5) result`,
+        `select start_validation_batch_v2($1,$2,$3,$4,$5) result`,
         [
           args.p_validator_id,
           args.p_batch_id,

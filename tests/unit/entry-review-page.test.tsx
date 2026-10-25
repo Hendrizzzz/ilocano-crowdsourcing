@@ -55,7 +55,7 @@ vi.mock("@/lib/repositories/supabase", () => ({
           instruction: "Iti Baguio Athletic Bowl ti ayanko.",
           origin: "Baguio Athletic Bowl",
           destination: "Baguio Convention Center",
-          transitMode: "jeepney",
+          transitMode: ["jeepney"],
           createdAt: "2026-09-01T12:00:00.000Z",
           isActive: true,
         };

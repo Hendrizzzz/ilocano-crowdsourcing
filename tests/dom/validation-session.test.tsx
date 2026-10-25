@@ -50,7 +50,7 @@ function entry(id: string, position: number): AllocatedEntry {
     instruction: `Instruction sentence for ${id}.`,
     origin: null,
     destination: `Destination ${position}`,
-    transitMode: null,
+    transitMode: [],
   };
 }
 

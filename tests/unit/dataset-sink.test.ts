@@ -48,7 +48,7 @@ const ENTRY: ImportedDatasetEntry = {
     "Iti Baguio Athletic Bowl ti ayanko ita; masapulko a makadanon iti Baguio Convention Center.",
   origin: "Baguio Athletic Bowl",
   destination: "Baguio Convention Center",
-  transitMode: null,
+  transitMode: [],
   sourcePayload: { id: "OD_1", instruction: "Iti Baguio Athletic Bowl ti ayanko ita." },
 };
 
@@ -115,7 +115,7 @@ describe("SupabaseDatasetEntrySink", () => {
     // two places the name is written in TypeScript, and the integration test checks a THIRD against
     // the migration file. A test asserting the constant equals itself would pass if both were wrong;
     // this one is checked against `pg_proc` in `tests/integration/`.
-    expect(DATASET_ENTRIES_IMPORT_FUNCTION).toBe("dataset_entries_import_v3");
+    expect(DATASET_ENTRIES_IMPORT_FUNCTION).toBe("dataset_entries_import_v4");
   });
 
   it("maps `inserted` and `updated` onto the importer's own vocabulary", async () => {
@@ -144,13 +144,12 @@ describe("SupabaseDatasetEntrySink", () => {
       p_origin: ENTRY.origin,
       p_destination: ENTRY.destination,
       p_transit_mode: ENTRY.transitMode,
-      p_transit_modes: null,
       p_source_payload: ENTRY.sourcePayload,
       p_is_active: true,
     });
   });
 
-  it("sends a Double Transit Mode pair as a null scalar with the ordered array", async () => {
+  it("sends a Double Transit Mode pair in the same array field as single and absent modes", async () => {
     const pair: ImportedDatasetEntry = {
       ...ENTRY,
       id: "DTM_1",
@@ -158,13 +157,13 @@ describe("SupabaseDatasetEntrySink", () => {
       categoryName: "Double Transit Mode",
       origin: null,
       destination: "Abanao Square",
-      transitMode: ["jeepney", "walking"],
+      transitMode: ["jeepney", "walk"],
     };
     const { calls, client } = recordingClient(inserted);
     await new SupabaseDatasetEntrySink(client).upsert(pair);
 
-    expect(calls[0]!.args.p_transit_mode).toBe(null);
-    expect(calls[0]!.args.p_transit_modes).toEqual(["jeepney", "walking"]);
+    expect(calls[0]!.args.p_transit_mode).toEqual(["jeepney", "walk"]);
+    expect(calls[0]!.args).not.toHaveProperty("p_transit_modes");
   });
 
   it("carries the source-local id and category name, so provenance survives the RPC", async () => {

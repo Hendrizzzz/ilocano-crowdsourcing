@@ -51,7 +51,7 @@ const PROVENANCE_MIGRATION = "20261005120000_merged_dataset_provenance.sql";
 const GUARD_MIGRATION = "20261004120000_dataset_entries_import_guard.sql";
 
 /**
- * The eleven parameters of `dataset_entries_import_v3`, in the migration's own declaration order.
+ * The ten parameters of `dataset_entries_import_v4`, in the migration's own declaration order.
  *
  * Written as an explicit tuple rather than derived from the argument object's keys, because the
  * positional mapping IS the contract: PostgREST's `rpc` matches a named argument object to the
@@ -69,7 +69,6 @@ const PARAMETER_ORDER = [
   "p_origin",
   "p_destination",
   "p_transit_mode",
-  "p_transit_modes",
   "p_source_payload",
   "p_is_active",
 ] as const;
@@ -119,7 +118,7 @@ function pgliteRpcClient(executor: QueryExecutor) {
     async rpc(fn: string, args: Record<string, unknown>): Promise<SupabaseRpcResultLike> {
       // The only function any caller here may name. Refusing rather than interpolating means a
       // test cannot accidentally prove something about a different function.
-      if (fn !== "dataset_entries_import_v3") {
+      if (fn !== "dataset_entries_import_v4") {
         return { data: null, error: { code: "TESTREFUSED", message: `unexpected fn ${fn}` } };
       }
 
@@ -135,8 +134,8 @@ function pgliteRpcClient(executor: QueryExecutor) {
       }
 
       try {
-        const result = await executor.query<{ dataset_entries_import_v3: string }>(
-          `select public.dataset_entries_import_v3($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)`,
+        const result = await executor.query<{ dataset_entries_import_v4: string }>(
+          `select public.dataset_entries_import_v4($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10)`,
           [
             args.p_id as string,
             args.p_category as string,
@@ -145,13 +144,12 @@ function pgliteRpcClient(executor: QueryExecutor) {
             args.p_instruction as string,
             args.p_origin as string | null,
             args.p_destination as string | null,
-            args.p_transit_mode as string | null,
-            args.p_transit_modes as readonly string[] | null,
+            args.p_transit_mode as readonly string[],
             JSON.stringify(args.p_source_payload),
             args.p_is_active as boolean,
           ] as never[],
         );
-        return { data: result.rows[0]?.dataset_entries_import_v3 ?? null, error: null };
+        return { data: result.rows[0]?.dataset_entries_import_v4 ?? null, error: null };
       } catch (cause) {
         // PostgREST reports a raised `raise exception` as an error envelope rather than a rejected
         // promise, and the sink's `expectNoError` is what turns it into a `RepositoryError`.
@@ -240,7 +238,7 @@ describe("the dataset_entries_import function", () => {
         categoryName: "Destination Only",
         origin: "A DIFFERENT ORIGIN",
         destination: "A DIFFERENT DESTINATION",
-        transitMode: "walking",
+        transitMode: ["walk"],
       }),
     ).toBe("updated");
 
@@ -339,7 +337,11 @@ describe("the dataset_entries_import function", () => {
         DIVERGENT,
         entry.origin,
         entry.destination,
-        entry.transitMode,
+        entry.transitMode.length === 1
+          ? entry.transitMode[0] === "walk"
+            ? "walking"
+            : entry.transitMode[0]
+          : null,
         null,
         JSON.stringify(entry.sourcePayload),
         true,
@@ -1076,6 +1078,7 @@ describe("the dataset_entries_import function", () => {
         "dataset_entries_import",
         "dataset_entries_import_v2",
         "dataset_entries_import_v3",
+        "dataset_entries_import_v4",
       ]);
     });
 

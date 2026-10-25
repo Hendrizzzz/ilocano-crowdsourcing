@@ -157,41 +157,41 @@ describe("parseSyntheticDataset against the real revised dataset", () => {
     for (const entry of entries) {
       const modes = counts.get(entry.category) ?? new Map<string, number>();
       const key =
-        entry.transitMode === null
+        entry.transitMode.length === 0
           ? "null"
-          : typeof entry.transitMode === "string"
-            ? entry.transitMode
+          : entry.transitMode.length === 1
+            ? entry.transitMode[0]!
             : `pair:${entry.transitMode[0]}+${entry.transitMode[1]}`;
       modes.set(key, (modes.get(key) ?? 0) + 1);
       counts.set(entry.category, modes);
     }
     const expected: Record<string, Record<string, number>> = {
       destination_only: { null: 800 },
-      destination_transit_mode: { walking: 200, jeepney: 200, taxi: 200, private_vehicle: 200 },
+      destination_transit_mode: { walk: 200, jeepney: 200, taxi: 200, private_vehicle: 200 },
       origin_destination: { null: 800 },
       origin_destination_transit_mode: {
-        walking: 200,
+        walk: 200,
         jeepney: 200,
         taxi: 200,
         private_vehicle: 200,
       },
       complex_preference_expressions: {
-        walking: 200,
+        walk: 200,
         jeepney: 200,
         taxi: 200,
         private_vehicle: 200,
       },
       double_transit_mode: {
-        "pair:jeepney+walking": 50,
+        "pair:jeepney+walk": 50,
         "pair:jeepney+taxi": 100,
         "pair:jeepney+private_vehicle": 50,
-        "pair:walking+jeepney": 100,
-        "pair:walking+taxi": 50,
-        "pair:walking+private_vehicle": 50,
-        "pair:taxi+walking": 50,
+        "pair:walk+jeepney": 100,
+        "pair:walk+taxi": 50,
+        "pair:walk+private_vehicle": 50,
+        "pair:taxi+walk": 50,
         "pair:taxi+jeepney": 50,
         "pair:taxi+private_vehicle": 100,
-        "pair:private_vehicle+walking": 100,
+        "pair:private_vehicle+walk": 100,
         "pair:private_vehicle+jeepney": 50,
         "pair:private_vehicle+taxi": 50,
       },
@@ -269,7 +269,7 @@ describe("revised-shape validation", () => {
         output: {
           origin: withOrigin ? `Origin ${id}` : null,
           destination: `Place ${id}`,
-          transit_mode: prefix === "DTM" ? ["jeepney", "walking"] : singleMode ? "walking" : null,
+          transit_mode: prefix === "DTM" ? ["jeepney", "walk"] : singleMode ? "walk" : null,
         },
       })),
     };
@@ -409,14 +409,14 @@ describe("revised-shape validation", () => {
     const entries = fullIds("D").map((id) => ({
       id,
       instruction: `Instruction ${id}.`,
-      output: { origin: null, destination: `Place ${id}`, transit_mode: "walking" },
+      output: { origin: null, destination: `Place ${id}`, transit_mode: "walk" },
     }));
     document.categories[0] = {
       category_id: 1,
       category_name: NAMES[0]?.name as string,
       entries,
     };
-    expect(() => parseSyntheticDataset(document)).toThrow(/must be null in null-mode category/);
+    expect(() => parseSyntheticDataset(document)).toThrow(/must be \[\] in null-mode category/);
   });
 
   it("rejects a missing transit mode in a mode-bearing category", () => {
@@ -442,7 +442,7 @@ describe("revised-shape validation", () => {
       output: {
         origin: null,
         destination: `Place ${id}`,
-        transit_mode: index === 0 ? "car" : "walking",
+        transit_mode: index === 0 ? "car" : "walk",
       },
     }));
     document.categories[1] = {
@@ -466,7 +466,7 @@ describe("revised-shape validation", () => {
     // Order preserved, not sorted: the first DTM record's pair is the source order.
     const first = dtm[0];
     expect(first?.id).toBe("DTM_1");
-    expect(first?.transitMode).toEqual(["jeepney", "walking"]);
+    expect(first?.transitMode).toEqual(["jeepney", "walk"]);
   });
 
   it("rejects a Double Transit Mode row carrying an origin", () => {
@@ -477,7 +477,7 @@ describe("revised-shape validation", () => {
       output: {
         origin: `Origin ${id}`,
         destination: `Place ${id}`,
-        transit_mode: ["jeepney", "walking"],
+        transit_mode: ["jeepney", "walk"],
       },
     }));
     document.categories[5] = {
@@ -493,7 +493,7 @@ describe("revised-shape validation", () => {
     const entries = fullIds("DTM").map((id) => ({
       id,
       instruction: `Instruction ${id}.`,
-      output: { origin: null, destination: `Place ${id}`, transit_mode: ["walking"] },
+      output: { origin: null, destination: `Place ${id}`, transit_mode: ["walk"] },
     }));
     document.categories[5] = {
       category_id: 6,
@@ -511,7 +511,7 @@ describe("revised-shape validation", () => {
       output: {
         origin: null,
         destination: `Place ${id}`,
-        transit_mode: ["walking", "jeepney", "taxi"],
+        transit_mode: ["walk", "jeepney", "taxi"],
       },
     }));
     document.categories[5] = {
@@ -527,7 +527,7 @@ describe("revised-shape validation", () => {
     const entries = fullIds("DTM").map((id) => ({
       id,
       instruction: `Instruction ${id}.`,
-      output: { origin: null, destination: `Place ${id}`, transit_mode: ["walking", "walking"] },
+      output: { origin: null, destination: `Place ${id}`, transit_mode: ["walk", "walk"] },
     }));
     document.categories[5] = {
       category_id: 6,
@@ -545,7 +545,7 @@ describe("revised-shape validation", () => {
       output: {
         origin: null,
         destination: `Place ${id}`,
-        transit_mode: index === 0 ? ["bus", "taxi"] : ["jeepney", "walking"],
+        transit_mode: index === 0 ? ["bus", "taxi"] : ["jeepney", "walk"],
       },
     }));
     document.categories[5] = {
@@ -561,7 +561,7 @@ describe("revised-shape validation", () => {
     const entries = fullIds("DTM").map((id) => ({
       id,
       instruction: `Instruction ${id}.`,
-      output: { origin: null, destination: `Place ${id}`, transit_mode: "walking" },
+      output: { origin: null, destination: `Place ${id}`, transit_mode: "walk" },
     }));
     document.categories[5] = {
       category_id: 6,
@@ -600,7 +600,7 @@ describe("parseSyntheticDataset preserves unmodelled source fields", () => {
           output: {
             origin: withOrigin ? `Origin ${id}` : null,
             destination: `Place ${id}`,
-            transit_mode: prefix === "DTM" ? ["jeepney", "walking"] : singleMode ? "walking" : null,
+            transit_mode: prefix === "DTM" ? ["jeepney", "walk"] : singleMode ? "walk" : null,
           },
         };
       }),
@@ -679,7 +679,7 @@ describe("parseSyntheticDataset rejects rather than repairs — revised shape", 
           output: {
             origin: withOrigin ? "A" : null,
             destination: "B",
-            transit_mode: prefix === "DTM" ? ["jeepney", "walking"] : singleMode ? "walking" : null,
+            transit_mode: prefix === "DTM" ? ["jeepney", "walk"] : singleMode ? "walk" : null,
           },
         };
       }),
@@ -768,7 +768,7 @@ describe("parseSyntheticDataset rejects rather than repairs — revised shape", 
 
     expect(omitted?.origin).toBe("A");
     expect(omitted?.destination).toBe("B");
-    expect(omitted?.transitMode).toBeNull();
+    expect(omitted?.transitMode).toEqual([]);
     // One importer that leaves a field out and one that sends an explicit null must produce the
     // same stored record, which is what lets a category without a concept be represented without
     // a schema change. Only the typed projection is compared; the archival copy deliberately

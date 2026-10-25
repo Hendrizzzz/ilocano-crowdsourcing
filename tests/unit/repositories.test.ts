@@ -24,7 +24,7 @@ const ENTRY: DatasetEntry = {
   instruction: "Gemahen nga agpangide ti jeep.",
   origin: "Baguio",
   destination: "Bangko Sentral",
-  transitMode: null,
+  transitMode: [],
   createdAt: "2026-09-30T00:00:00.000Z",
   isActive: true,
 };

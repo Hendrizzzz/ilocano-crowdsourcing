@@ -61,7 +61,7 @@ function datasetEntry(id: string): DatasetEntry {
     instruction: `Iti ${id} ti ayanko ita; masapulko a makadanon iti ${id} a pagtaengan.`,
     origin: "Bangon",
     destination: "Kablantayan",
-    transitMode: null,
+    transitMode: [],
     createdAt: "2026-09-30T00:00:00.000Z",
     isActive: true,
   } as DatasetEntry;

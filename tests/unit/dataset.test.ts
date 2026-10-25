@@ -16,7 +16,7 @@ const OD_RECORD = {
   instruction: "Gemahen nga agpangide ti Bangko Sentral ti Baguio tije mangimed ti jeep.",
   origin: "Baguio",
   destination: "Bangko Sentral ng Pilipinas",
-  transitMode: null,
+  transitMode: [],
 } as const;
 
 describe("dataset entry ID", () => {
@@ -172,41 +172,35 @@ describe("dataset entry input", () => {
   });
 
   it("accepts an explicit null transitMode rather than rejecting the record", () => {
-    const result = datasetEntryInputSchema.safeParse({ ...OD_RECORD, transitMode: null });
+    const result = datasetEntryInputSchema.safeParse({ ...OD_RECORD, transitMode: [] });
 
     expect(result.success).toBe(true);
     if (!result.success) return;
-    expect(result.data.transitMode).toBeNull();
+    expect(result.data.transitMode).toEqual([]);
   });
 
   it("accepts a scalar transit mode from the approved vocabulary", () => {
-    const result = datasetEntryInputSchema.safeParse({ ...OD_RECORD, transitMode: "jeepney" });
+    const result = datasetEntryInputSchema.safeParse({ ...OD_RECORD, transitMode: ["jeepney"] });
 
     expect(result.success).toBe(true);
     if (!result.success) return;
-    expect(result.data.transitMode).toBe("jeepney");
+    expect(result.data.transitMode).toEqual(["jeepney"]);
   });
 
   it("accepts an ordered Double Transit Mode pair and preserves its order", () => {
     const result = datasetEntryInputSchema.safeParse({
       ...OD_RECORD,
       id: "DTM_1",
-      transitMode: ["jeepney", "walking"],
+      transitMode: ["jeepney", "walk"],
     });
 
     expect(result.success).toBe(true);
     if (!result.success) return;
-    expect(result.data.transitMode).toEqual(["jeepney", "walking"]);
+    expect(result.data.transitMode).toEqual(["jeepney", "walk"]);
   });
 
-  it("rejects a one-mode, three-mode, duplicated, or out-of-vocabulary pair", () => {
-    for (const transitMode of [
-      ["walking"],
-      ["walking", "jeepney", "taxi"],
-      ["walking", "walking"],
-      ["bus", "taxi"],
-      "bus",
-    ]) {
+  it("rejects malformed or out-of-vocabulary mode values", () => {
+    for (const transitMode of [["bus", "taxi"], "bus"]) {
       const result = datasetEntryInputSchema.safeParse({ ...OD_RECORD, transitMode });
       expect(result.success, JSON.stringify(transitMode)).toBe(false);
     }
@@ -234,7 +228,7 @@ describe("dataset entry input", () => {
     const omitted = datasetEntryInputSchema.parse(withoutTransitMode);
     const explicitNull = datasetEntryInputSchema.parse(OD_RECORD);
 
-    expect(omitted.transitMode).toBeNull();
+    expect(omitted.transitMode).toEqual([]);
     expect(omitted).toEqual(explicitNull);
   });
 

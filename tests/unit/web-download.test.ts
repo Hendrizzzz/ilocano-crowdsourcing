@@ -53,7 +53,7 @@ const entry = (id: string): DatasetEntry => ({
   instruction: `instruction for ${id}`,
   origin: `origin of ${id}`,
   destination: `destination of ${id}`,
-  transitMode: "walking",
+  transitMode: ["walk"],
   createdAt: "2026-09-01T12:00:00.000Z",
   isActive: true,
 });

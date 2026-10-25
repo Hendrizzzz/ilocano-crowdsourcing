@@ -43,7 +43,7 @@ function storedEntry(id: string): Record<string, unknown> {
     instruction: `Instruction for ${id}.`,
     origin: "Baguio Cathedral",
     destination: "Burnham Park",
-    transitMode: "jeepney",
+    transitMode: ["jeepney"],
     sourcePayload: { record_id: id, secret: "researcher-only" },
     createdAt: "2026-09-30T12:00:00.000Z",
     isActive: true,

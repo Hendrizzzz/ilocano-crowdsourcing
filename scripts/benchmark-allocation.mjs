@@ -102,7 +102,7 @@ async function start(owner, batch = identity("BAT_")) {
     }),
     true,
   );
-  return rpc("start_validation_batch_v1", {
+  return rpc("start_validation_batch_v2", {
     p_validator_id: owner,
     p_batch_id: batch,
     p_batch_size: 5,
@@ -117,7 +117,7 @@ const report = {
 };
 const grantedBatches = [];
 try {
-  assert.equal(await rpc("allocation_readiness_v1", {}), "sadino-start-v1-allocation-v6");
+  assert.equal(await rpc("allocation_readiness_v2", {}), "sadino-start-v2-transit-arrays-v1");
   for (const populated of [false, true]) {
     if (populated) {
       // Realistic, structurally valid fixtures: 960 five-entry batches and 4,800 responses.
@@ -166,7 +166,11 @@ try {
           return { owner, result, ms: performance.now() - t };
         }),
       );
-      for (const { result } of results) assert.equal(result.status, "started");
+      for (const { result } of results) {
+        assert.equal(result.status, "started");
+        assert(Array.isArray(result.entry.transitMode));
+        assert(!result.entry.transitMode.includes("walking"));
+      }
       grantedBatches.push(...results.map((x) => x.result.batchId));
       assert.equal(new Set(results.map((x) => x.result.batchId)).size, count);
       assert.equal(
@@ -217,9 +221,40 @@ try {
   );
   assert(report.postgrestConnections > 1, "Benchmark must use multiple real database connections");
   assert.equal(sql("select count(*) from validations"), "4800");
+  const datasetDigest = sql(
+    "select md5(jsonb_agg(to_jsonb(e) order by id)::text) from dataset_entries e",
+  );
+  sql(
+    "set sadino.reset_validation_progress='CONFIRM_RESET_VALIDATION_PROGRESS';\n" +
+      readFileSync("supabase/scripts/reset-validation-progress.sql", "utf8"),
+  );
+  for (const table of [
+    "validators",
+    "validations",
+    "validation_batches",
+    "batch_entries",
+    "validation_sessions",
+    "entry_reservations",
+    "public_rate_buckets",
+  ])
+    assert.equal(sql(`select count(*) from public.${table}`), "0");
+  assert.equal(
+    sql("select md5(jsonb_agg(to_jsonb(e) order by id)::text) from dataset_entries e"),
+    datasetDigest,
+  );
+  const fresh = identity("VAL_");
+  sql(
+    `insert into validators(id,ilocano_proficiency,consent_version,consent_accepted_at) values('${fresh}','fluent','2026-10-22-v2',now())`,
+  );
+  const freshBatch = await start(fresh);
+  assert.equal(freshBatch.status, "started");
+  assert.equal(freshBatch.total, 5);
+  assert(Array.isArray(freshBatch.entry.transitMode));
+  report.reset = { datasetPreserved: true, progressTablesCleared: true, freshBatchSize: 5 };
   writeFileSync("allocation-benchmark.json", JSON.stringify(report, null, 2) + "\n");
   console.log(JSON.stringify(report, null, 2));
   // Keep compact evidence in the check annotations as well as the downloadable artifact.
+  console.log(`::notice title=Validation reset::${JSON.stringify(report.reset)}`);
   console.log(
     `::notice title=Allocation concurrency::${JSON.stringify({ runs: report.runs, connections: report.postgrestConnections, duplicateBatches: report.duplicateBatches })}`,
   );

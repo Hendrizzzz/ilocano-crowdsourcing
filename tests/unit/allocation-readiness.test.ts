@@ -22,7 +22,7 @@ it("skips CI and preview builds without production credentials", async () => {
 it("requires the exact readiness contract", async () => {
   const request = vi
     .fn()
-    .mockResolvedValue(new Response(JSON.stringify("sadino-start-v1-allocation-v6")));
+    .mockResolvedValue(new Response(JSON.stringify("sadino-start-v2-transit-arrays-v1")));
   expect(
     await checkAllocationReadiness(
       {

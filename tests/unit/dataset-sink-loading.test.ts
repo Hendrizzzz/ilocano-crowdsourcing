@@ -70,7 +70,7 @@ function loadInPlainNode(target: string): LoadResult {
       instruction: "Iti Baguio Athletic Bowl ti ayanko ita.",
       origin: null,
       destination: null,
-      transitMode: null,
+      transitMode: [],
       sourcePayload: { id: "OD_0001" },
     });
     process.stdout.write("LOADED:" + outcome);

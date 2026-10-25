@@ -86,14 +86,11 @@ export const requiredTextSchema = normalizedTextSchema.refine((value) => value !
 export const optionalTextSchema = normalizedTextSchema.nullable().default(null);
 
 /**
- * The transit mode of a dataset entry: absent, one approved mode, or an
- * ordered pair of two distinct approved modes (Double Transit Mode only).
+ * Transit metadata is always an ordered array: [], one mode, or multiple modes.
  *
- * The shared union in `@/lib/domain/transit-mode` is the single definition;
- * this alias is its name at the dataset boundary. An omitted key normalizes
- * to `null`, like the other optional fields, so an importer that leaves the
- * field out and one that sends an explicit `null` produce the same stored
- * record.
+ * The shared schema accepts historical null/scalar input and the walking alias,
+ * emits canonical arrays with walk, and removes duplicates without sorting.
+ * Category-specific cardinality remains the source importer's responsibility.
  */
 export const transitModeValueInputSchema = transitModeValueSchema;
 

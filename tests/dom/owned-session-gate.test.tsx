@@ -74,7 +74,7 @@ function presenting(): ValidationSessionOutcome {
         instruction: SENTENCE,
         origin: null,
         destination: null,
-        transitMode: null,
+        transitMode: [],
       },
       position: 1,
       total: 5,

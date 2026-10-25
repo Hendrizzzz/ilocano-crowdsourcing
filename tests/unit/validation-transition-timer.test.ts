@@ -63,7 +63,7 @@ describe("transitionTimerIsCurrent", () => {
               instruction: "Instruction sentence for OD_0002.",
               origin: null,
               destination: "Destination 2",
-              transitMode: null,
+              transitMode: [],
             },
             position: 2,
             total: 3,
