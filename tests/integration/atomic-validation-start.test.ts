@@ -177,6 +177,16 @@ it("enforces screening, consent and API role privileges", async () => {
   ).rejects.toThrow(/permission denied/);
 });
 
+it("inlines the immutable whitespace predicate instead of invoking a SQL function per response", async () => {
+  const rows = await query<Record<string, unknown>>(
+    db,
+    `explain(verbose,format json) select public.allocation_nonblank_v1(instruction) from dataset_entries limit 1`,
+  );
+  const plan = JSON.stringify(rows);
+  expect(plan).toContain("btrim");
+  expect(plan).not.toContain("allocation_nonblank_v1");
+});
+
 it("uses the production repository with one RPC and no follow-up table reads", async () => {
   let calls = 0;
   const client: SupabaseClientLike = {
