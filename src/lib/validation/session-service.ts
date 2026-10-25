@@ -1,7 +1,10 @@
 import "server-only";
 
 import { getServerEnv } from "@/lib/env/server";
-import { createSupabaseRepositories } from "@/lib/repositories/supabase";
+import {
+  createSupabaseRepositories,
+  createValidationStartRepository,
+} from "@/lib/repositories/supabase";
 import {
   isRepositoryError,
   type BatchesRepository,
@@ -20,7 +23,7 @@ import {
   digestPublicSecurityComponent,
   formatPublicSecurityDiagnostic,
 } from "@/lib/abuse/public-security-diagnostic";
-import type { BatchRecord } from "@/schemas/batch";
+import { allocationConfigSchema, type BatchRecord } from "@/schemas/batch";
 import type { PublicThrottle } from "@/lib/validators/public-throttle";
 
 /**
@@ -82,15 +85,18 @@ export interface ValidationSessionDependencies {
  * `SUPABASE_*` variable is absent, so a module-scope client would make the route unimportable rather
  * than reportable, and the failure would arrive as an import error nobody can attribute.
  */
-export function sessionDependencies(): ValidationSessionDependencies {
+export function sessionDependencies(): OwnedValidationSessionDependencies {
   getServerEnv();
   return createSessionDependencies();
 }
 
 /** Split out so a caller that already holds repositories — and every test — can skip the env check. */
-export function createSessionDependencies(): ValidationSessionDependencies {
+export function createSessionDependencies(): OwnedValidationSessionDependencies {
   const repositories = createSupabaseRepositories();
+  const start = createValidationStartRepository();
   return {
+    renewBatch: (validatorId, batchId) =>
+      start.renew(validatorId, batchId, allocationConfigSchema.parse({}).reservationTtlSeconds),
     batches: repositories.batches,
     datasetEntries: repositories.datasetEntries,
     validations: repositories.validations,
@@ -150,6 +156,7 @@ export interface OwnedSessionThrottleContext {
 }
 
 export interface OwnedValidationSessionDependencies extends ValidationSessionDependencies {
+  readonly renewBatch: (validatorId: string, batchId: string) => Promise<boolean>;
   readonly throttleContext?: OwnedSessionThrottleContext;
 }
 
@@ -227,6 +234,7 @@ export async function openOwnedValidationSession(
       return { status: "redirectHome" };
     }
 
+    if (!(await dependencies.renewBatch(activeAttemptId, batchId))) return { status: "restart" };
     return await presentLoadedBatch(batch, batchId, position, dependencies);
   } catch (error) {
     // A read failure stays distinguishable from a denial: during normal

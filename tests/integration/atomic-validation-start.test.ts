@@ -65,6 +65,9 @@ it("starts five stored entries and retries resume exactly that batch", async () 
 it("never recovers expired work now held by another attempt", async () => {
   await start();
   await query(db, `update entry_reservations set validator_id=$1 where validator_id=$2`, [b, a]);
+  expect(
+    await query(db, `select renew_validation_batch_v1($1,$2,1800) renewed`, [a, batch]),
+  ).toEqual([{ renewed: false }]);
   const next = await start(a, "BAT_cccccccccccccccccccccccccccccccc");
   expect(next).toMatchObject({ status: "started", total: 5 });
   expect(

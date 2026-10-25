@@ -245,6 +245,7 @@ export type ValidationSessionOutcome =
     }
   | { readonly status: "absent" }
   | { readonly status: "redirectHome" }
+  | { readonly status: "restart" }
   | {
       readonly status: "failed";
       readonly reason: "invalid" | "persistence" | "not_configured";

@@ -32,6 +32,18 @@ const response = z
 
 export class SupabaseValidationStartRepository implements ValidationStartRepository {
   constructor(private readonly client: SupabaseClientLike) {}
+  async renew(validatorId: string, batchId: string, ttlSeconds: number) {
+    const operation = "validation_batches.start";
+    const result = await awaitQuery(operation, operation, () =>
+      this.client.rpc("renew_validation_batch_v1", {
+        p_validator_id: validatorId,
+        p_batch_id: batchId,
+        p_ttl_seconds: ttlSeconds,
+      }),
+    );
+    if (result.error !== null) throw persistenceFailure(operation, operation, result.error);
+    return parseDomainValue(z.boolean(), result.data, operation, operation);
+  }
   async start(input: AllocateBatchInput) {
     const operation = "validation_batches.start";
     const result = await awaitQuery(operation, operation, () =>

@@ -23,6 +23,9 @@ it.each(["anon", "authenticated"] as const)(
       asRole(db, { role }, (tx) => tx.query("select allocation_readiness_v1()")),
     ).rejects.toThrow(/permission denied/);
     await expect(
+      asRole(db, { role }, (tx) => tx.query("select renew_validation_batch_v1('a','b',1800)")),
+    ).rejects.toThrow(/permission denied/);
+    await expect(
       asRole(db, { role }, (tx) =>
         tx.query("select * from allocate_validation_batch_v6('a','b',5,1800,now())"),
       ),

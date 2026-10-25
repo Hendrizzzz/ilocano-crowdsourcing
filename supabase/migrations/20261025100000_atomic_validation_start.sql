@@ -75,11 +75,41 @@ begin
 end;
 $fn$;
 
+-- Shared recovery arbitration for both startup and direct batch URL reloads.
+create function public.renew_validation_batch_v1(p_validator_id text,p_batch_id text,p_ttl_seconds integer)
+returns boolean language plpgsql volatile set search_path = '' as $fn$
+declare v_pending text[]; v_won text[];
+begin
+  perform pg_advisory_xact_lock(hashtextextended('sadino:start:'||p_validator_id,0));
+  if p_ttl_seconds is null or p_ttl_seconds<1 or p_ttl_seconds>86400 or not exists(
+    select 1 from public.validation_batches b join public.validators v on v.id=b.validator_id
+    where b.id=p_batch_id and b.validator_id=p_validator_id and v.ilocano_proficiency is not null
+      and v.consent_version='2026-10-22-v2' and v.consent_accepted_at is not null
+  ) then return false; end if;
+  select array_agg(be.dataset_entry_id order by be.dataset_entry_id) into v_pending from public.batch_entries be
+    where be.batch_id=p_batch_id and not exists(select 1 from public.validations v where v.validator_id=p_validator_id and v.dataset_entry_id=be.dataset_entry_id);
+  if v_pending is null then return true; end if;
+  begin
+    perform e.id from public.dataset_entries e where e.id=any(v_pending) order by e.id for update;
+    if exists(select 1 from public.dataset_entries e where e.id=any(v_pending) and not e.is_active) then
+      raise exception using errcode='P0101',message='recovery_unavailable';
+    end if;
+    select array_agg(x.entry_id) into v_won from public.claim_entry_reservations(p_validator_id,v_pending,p_ttl_seconds) x;
+    if coalesce(cardinality(v_won),0)<>cardinality(v_pending) then
+      raise exception using errcode='P0101',message='recovery_unavailable';
+    end if;
+    return true;
+  exception when sqlstate 'P0101' then
+    return false;
+  end;
+end;
+$fn$;
+
 create function public.start_validation_batch_v1(
   p_validator_id text,p_batch_id text,p_batch_size integer,p_ttl_seconds integer,p_created_at timestamptz
 ) returns jsonb language plpgsql volatile set search_path = '' as $fn$
 declare
-  v_profile public.validators%rowtype; v_batch text; v_pending text[]; v_won text[];
+  v_profile public.validators%rowtype; v_batch text;
   v_entry public.dataset_entries%rowtype; v_position integer; v_total integer; v_completed integer;
   v_resumed boolean := false; v_placed integer;
 begin
@@ -100,23 +130,8 @@ begin
       and not exists(select 1 from public.validations v where v.validator_id=p_validator_id and v.dataset_entry_id=be.dataset_entry_id))
     order by b.created_at desc,b.id desc limit 1;
   if v_batch is not null then
-    select array_agg(be.dataset_entry_id order by be.dataset_entry_id) into v_pending from public.batch_entries be
-      where be.batch_id=v_batch and not exists(select 1 from public.validations v where v.validator_id=p_validator_id and v.dataset_entry_id=be.dataset_entry_id);
-    begin
-      -- Lock pending source rows in the same order before renewing leases.
-      perform e.id from public.dataset_entries e where e.id=any(v_pending) order by e.id for update;
-      if exists(select 1 from public.dataset_entries e where e.id=any(v_pending) and not e.is_active) then
-        raise exception using errcode='P0101',message='recovery_unavailable';
-      end if;
-      select array_agg(x.entry_id) into v_won from public.claim_entry_reservations(p_validator_id,v_pending,p_ttl_seconds) x;
-      if coalesce(cardinality(v_won),0)<>cardinality(v_pending) then
-        raise exception using errcode='P0101',message='recovery_unavailable';
-      end if;
-      v_resumed:=true;
-    exception when sqlstate 'P0101' then
-      -- Roll back every partial renewal before trying new, disjoint work.
-      v_batch:=null;
-    end;
+    v_resumed:=public.renew_validation_batch_v1(p_validator_id,v_batch,p_ttl_seconds);
+    if not v_resumed then v_batch:=null; end if;
   end if;
   if v_batch is null then
     select count(*) into v_placed from public.allocate_validation_batch_v6(p_validator_id,p_batch_id,p_batch_size,p_ttl_seconds,p_created_at);
@@ -142,9 +157,11 @@ end;
 $fn$;
 
 revoke all on function public.allocation_nonblank_v1(text),public.allocation_eligible_entries_v1(text),
+  public.renew_validation_batch_v1(text,text,integer),
   public.allocate_validation_batch_v6(text,text,integer,integer,timestamptz),
   public.start_validation_batch_v1(text,text,integer,integer,timestamptz) from public,anon,authenticated;
 grant execute on function public.allocation_nonblank_v1(text),public.allocation_eligible_entries_v1(text),
+  public.renew_validation_batch_v1(text,text,integer),
   public.allocate_validation_batch_v6(text,text,integer,integer,timestamptz),
   public.start_validation_batch_v1(text,text,integer,integer,timestamptz) to service_role;
 notify pgrst,'reload schema';

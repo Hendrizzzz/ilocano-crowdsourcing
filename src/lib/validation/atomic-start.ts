@@ -16,7 +16,7 @@ import {
 export async function runAtomicStartValidation(
   raw: unknown,
   deps: {
-    repository: ValidationStartRepository;
+    repository: Pick<ValidationStartRepository, "start">;
     config: AllocationConfig;
     newBatch: (validatorId: string) => MintedBatchIdentity;
     throttle: StartThrottleContext;

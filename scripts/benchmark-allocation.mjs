@@ -22,7 +22,7 @@ function sql(statement) {
       "postgres",
       "-d",
       "sadino_allocation_bench",
-      "-XAt",
+      "-XAtq",
       "-v",
       "ON_ERROR_STOP=1",
     ],
@@ -115,45 +115,85 @@ const report = {
     "Disposable PostgreSQL/PostgREST, pool 20, one shared classroom origin, two HTTP RPCs per start; not Supabase Free or Vercel end-to-end latency",
   runs: [],
 };
+const grantedBatches = [];
 try {
   assert.equal(await rpc("allocation_readiness_v1", {}), "sadino-start-v1-allocation-v6");
-  for (const count of [40, 100]) {
-    const owners = Array.from({ length: count }, () => identity("VAL_"));
-    sql(
-      `insert into validators(id,ilocano_proficiency,consent_version,consent_accepted_at) values ${owners.map((x) => `('${x}','fluent','2026-10-22-v2',now())`).join(",")};`,
-    );
-    const results = await Promise.all(
-      owners.map(async (owner) => {
-        const t = performance.now();
-        const result = await start(owner);
-        return { owner, result, ms: performance.now() - t };
-      }),
-    );
-    for (const { result } of results) assert.equal(result.status, "started");
-    assert.equal(new Set(results.map((x) => x.result.batchId)).size, count);
-    assert.equal(
-      sql(
-        `select count(*)=count(distinct dataset_entry_id) from batch_entries where batch_id in (${results.map((x) => `'${x.result.batchId}'`).join(",")})`,
-      ),
-      "t",
-    );
-    assert.equal(
-      sql(
-        `select count(*) from entry_reservations where validator_id in (${owners.map((x) => `'${x}'`).join(",")})`,
-      ),
-      String(count * 5),
-    );
-    for (const { result } of results) assert.equal(result.total, 5);
-    const values = results.map((x) => x.ms).sort((a, b) => a - b);
-    const percentile = (p) => Math.round(values[Math.ceil(values.length * p) - 1] * 100) / 100;
-    report.runs.push({
-      concurrentRequests: count,
-      failures: 0,
-      overlappingEntries: 0,
-      p50: percentile(0.5),
-      p95: percentile(0.95),
-      p99: percentile(0.99),
+  for (const populated of [false, true]) {
+    if (populated) {
+      // Realistic, structurally valid fixtures: 960 five-entry batches and 4,800 responses.
+      const owner = identity("VAL_");
+      sql(`insert into validators(id,ilocano_proficiency,consent_version,consent_accepted_at) values('${owner}','fluent','2026-10-22-v2',now());
+      create temporary table bench_entries as select id,row_number() over(order by id)::int n from dataset_entries;
+      insert into validation_batches(id,validator_id,created_at) select 'BENCH_'||g,'${owner}',now() from generate_series(0,959) g;
+      insert into batch_entries(batch_id,dataset_entry_id,position) select 'BENCH_'||((n-1)/5),id,((n-1)%5)+1 from bench_entries;
+      insert into validations(id,validator_id,dataset_entry_id,batch_id,evaluation,english_translation,filipino_translation)
+        select 'BENCH_RESPONSE_'||id,'${owner}',id,'BENCH_'||((n-1)/5),'correct_natural','English fixture',case when n%5=0 then 'Filipino fixture' else null end from bench_entries;`);
+    }
+    const corpus = populated ? 4800 : 0;
+    const plans = [];
+    for (let sample = 0; sample < 4; sample++) {
+      for (const version of sample % 2 ? ["v6", "v3"] : ["v3", "v6"]) {
+        const owner = identity("VAL_"),
+          batch = identity("BAT_");
+        const plan = JSON.parse(
+          sql(`begin;
+        insert into validators(id,ilocano_proficiency,consent_version,consent_accepted_at) values('${owner}','fluent','2026-10-22-v2',now());
+        explain (analyze,buffers,format json) select * from allocate_validation_batch_${version}('${owner}','${batch}',5,1800,now());
+        rollback;`),
+        )[0];
+        plans.push({
+          version,
+          executionMs: plan["Execution Time"],
+          planningMs: plan["Planning Time"],
+          plan: plan.Plan,
+        });
+      }
+    }
+    (report.databasePlans ??= []).push({
+      fixtureResponses: corpus,
+      scope: "Full allocation RPC only; does not include old application readbacks or HTTP",
+      samples: plans,
     });
+    for (const count of [40, 100]) {
+      const owners = Array.from({ length: count }, () => identity("VAL_"));
+      sql(
+        `insert into validators(id,ilocano_proficiency,consent_version,consent_accepted_at) values ${owners.map((x) => `('${x}','fluent','2026-10-22-v2',now())`).join(",")};`,
+      );
+      const results = await Promise.all(
+        owners.map(async (owner) => {
+          const t = performance.now();
+          const result = await start(owner);
+          return { owner, result, ms: performance.now() - t };
+        }),
+      );
+      for (const { result } of results) assert.equal(result.status, "started");
+      grantedBatches.push(...results.map((x) => x.result.batchId));
+      assert.equal(new Set(results.map((x) => x.result.batchId)).size, count);
+      assert.equal(
+        sql(
+          `select count(*)=count(distinct dataset_entry_id) from batch_entries where batch_id in (${results.map((x) => `'${x.result.batchId}'`).join(",")})`,
+        ),
+        "t",
+      );
+      assert.equal(
+        sql(
+          `select count(*) from entry_reservations where validator_id in (${owners.map((x) => `'${x}'`).join(",")})`,
+        ),
+        String(count * 5),
+      );
+      for (const { result } of results) assert.equal(result.total, 5);
+      const values = results.map((x) => x.ms).sort((a, b) => a - b);
+      const percentile = (p) => Math.round(values[Math.ceil(values.length * p) - 1] * 100) / 100;
+      report.runs.push({
+        fixtureResponses: corpus,
+        concurrentRequests: count,
+        failures: 0,
+        overlappingEntries: 0,
+        p50: percentile(0.5),
+        p95: percentile(0.95),
+        p99: percentile(0.99),
+      });
+    }
   }
   const owner = identity("VAL_");
   sql(
@@ -164,13 +204,19 @@ try {
   assert.equal(sql(`select count(*) from validation_batches where validator_id='${owner}'`), "1");
   report.duplicateStartRetries = 10;
   report.duplicateBatches = 0;
+  assert.equal(
+    sql(
+      `select count(*)=count(distinct dataset_entry_id) from batch_entries where batch_id in (${grantedBatches.map((x) => `'${x}'`).join(",")})`,
+    ),
+    "t",
+  );
   report.postgrestConnections = Number(
     sql(
       "select count(*) from pg_stat_activity where datname='sadino_allocation_bench' and usename='postgres' and pid<>pg_backend_pid()",
     ),
   );
   assert(report.postgrestConnections > 1, "Benchmark must use multiple real database connections");
-  assert.equal(sql("select count(*) from validations"), "0");
+  assert.equal(sql("select count(*) from validations"), "4800");
   writeFileSync("allocation-benchmark.json", JSON.stringify(report, null, 2) + "\n");
   console.log(JSON.stringify(report, null, 2));
 } finally {

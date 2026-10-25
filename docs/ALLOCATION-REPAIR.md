@@ -14,7 +14,8 @@ entry. No profile, recovery, batch, answer-list or dataset readback requests fol
 The start transaction serializes retries for the same attempt, rather than all participants.
 A lost HTTP acknowledgment can be retried to recover the same pending batch. Recovery renews
 pending leases atomically; if another attempt holds any of them, partial renewals roll back
-and the participant receives different eligible work. Prior batches and responses remain.
+and the participant receives different eligible work. Prior batches and responses remain. Direct batch-URL reloads use the same lease-renewal
+arbitration before reading a sentence; reclaimed work returns to allocation.
 
 Allocation v6 uses pooled completion, randomized selection with `SKIP LOCKED`, primary-key
 reservation arbitration and ordered claim locking. It restores the exact JavaScript whitespace
@@ -44,7 +45,8 @@ move the database or change static asset delivery.
 
 Unit, DOM and PGlite tests cover the application contract and methodology. The CI job
 `allocation concurrency (40 and 100 starts)` additionally uses disposable PostgreSQL 17
-and PostgREST with 20 database connections. Forty and 100 logical participants start together
+and PostgREST with 20 database connections. Both empty and 4,800-response fixture corpora are tested, with full allocation RPC
+EXPLAIN ANALYZE comparisons against v3. Forty and 100 logical participants start together
 under one origin quota, with five disjoint entries each. Ten simultaneous requests from one
 attempt must resolve to one batch. No production credential or human response is used.
 
