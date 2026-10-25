@@ -38,7 +38,11 @@ for (const file of readdirSync("supabase/migrations")
   .filter((x) => x.endsWith(".sql"))
   .sort())
   sql(`begin;\n${readFileSync(`supabase/migrations/${file}`, "utf8")}\ncommit;`);
-sql(`grant all on all tables in schema public to anon,authenticated,service_role;
+sql(`do $$ declare t record; begin
+  for t in select tablename from pg_tables where schemaname='public' loop
+    execute format('grant all on table public.%I to anon,authenticated,service_role',t.tablename);
+  end loop;
+end $$;
 insert into dataset_entries(id,category,instruction,source_payload,transit_modes)
 select prefix||'_'||n,category,'Disposable benchmark sentence','{}',case when prefix='DTM' then array['walking','jeepney'] else null end
 from (values ('D','destination_only'),('DT','destination_transit_mode'),('OD','origin_destination'),('ODT','origin_destination_transit_mode'),('CPE','complex_preference_expressions'),('DTM','double_transit_mode')) c(prefix,category) cross join generate_series(1,800) n;`);

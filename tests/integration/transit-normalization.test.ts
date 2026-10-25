@@ -126,3 +126,13 @@ it("denies the new privileged RPCs to browser roles", async () => {
     ).rejects.toThrow(/permission denied/);
   }
 });
+it("blocks readiness when an accidental grant exposes the normalized view", async () => {
+  await db.exec(`grant select on dataset_entries_normalized to anon`);
+  try {
+    await expect(query(db, `select allocation_readiness_v2()`)).rejects.toThrow(
+      /permissions are not ready/,
+    );
+  } finally {
+    await db.exec(`revoke all on dataset_entries_normalized from anon`);
+  }
+});
