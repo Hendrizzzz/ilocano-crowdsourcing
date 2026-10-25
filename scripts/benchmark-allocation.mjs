@@ -219,6 +219,14 @@ try {
   assert.equal(sql("select count(*) from validations"), "4800");
   writeFileSync("allocation-benchmark.json", JSON.stringify(report, null, 2) + "\n");
   console.log(JSON.stringify(report, null, 2));
+  // Keep compact evidence in the check annotations as well as the downloadable artifact.
+  console.log(
+    `::notice title=Allocation concurrency::${JSON.stringify({ runs: report.runs, connections: report.postgrestConnections, duplicateBatches: report.duplicateBatches })}`,
+  );
+  const median = (values) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+  console.log(
+    `::notice title=Allocation database comparison::${JSON.stringify(report.databasePlans.map((c) => ({ fixtureResponses: c.fixtureResponses, v3MedianMs: median(c.samples.filter((x) => x.version === "v3").map((x) => x.executionMs)), v6MedianMs: median(c.samples.filter((x) => x.version === "v6").map((x) => x.executionMs)) })))}`,
+  );
 } finally {
   execFileSync("docker", ["stop", "sadino-bench-rest"], { stdio: "pipe" });
 }
