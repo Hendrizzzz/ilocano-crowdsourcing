@@ -277,4 +277,11 @@ describe("the gate proves before it presents", () => {
     expect(text).toContain(t("validate.finished.label"));
     expect(text).not.toContain(SENTENCE);
   });
+  it("returns a reclaimed batch to allocation without displaying its sentence", async () => {
+    h.result = { status: "restart" };
+    mountGate();
+    await view?.settle();
+    expect(h.replaces).toEqual(["/validate"]);
+    expect(view?.container.textContent).not.toContain(SENTENCE);
+  });
 });

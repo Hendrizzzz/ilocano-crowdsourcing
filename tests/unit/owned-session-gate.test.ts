@@ -43,6 +43,20 @@ const NEW_ATTEMPT = "VAL_0123456789abcdef0123456789abcdef";
 const NEW_BATCH = "BAT_0123456789abcdef0123456789abcdef";
 const NOW = "2026-09-30T12:00:00.000Z";
 
+it("does not present a reloaded batch whose pending leases cannot be renewed", async () => {
+  const { openOwnedValidationSession } = await loadService();
+  const deps = createRecording();
+  const renewBatch = vi.fn().mockResolvedValue(false);
+  expect(
+    await openOwnedValidationSession(
+      { batchId: LEGACY_BATCH, activeAttemptId: OWNER },
+      { ...deps, renewBatch },
+    ),
+  ).toEqual({ status: "restart" });
+  expect(deps.calls.some((x) => x.startsWith("datasetEntries"))).toBe(false);
+  expect(renewBatch).toHaveBeenCalledWith(OWNER, LEGACY_BATCH);
+});
+
 interface GateOptions {
   readonly batch?: unknown;
   readonly completedEntryIds?: readonly string[];
@@ -64,6 +78,7 @@ function createRecording(over: GateOptions = {}): Recording {
 
   return {
     calls,
+    renewBatch: async () => true,
     ...(over.throttleContext !== undefined ? { throttleContext: over.throttleContext } : {}),
     batches: {
       async findById(id: string) {

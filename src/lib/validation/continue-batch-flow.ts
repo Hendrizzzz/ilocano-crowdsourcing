@@ -60,6 +60,8 @@ export function decideContinueBatch(
     case "exhausted":
       return { kind: "exhausted" };
     case "failed":
+      if (outcome.reason === "busy")
+        return { kind: "error", message: t("validateStart.failure.busy") };
       if (outcome.reason === "consent_required") return { kind: "consent_required" };
       return {
         kind: "error",

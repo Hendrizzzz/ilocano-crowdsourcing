@@ -55,6 +55,8 @@ export function decideStartBatch(
     case "exhausted":
       return { kind: "exhausted" };
     case "failed":
+      if (outcome.reason === "busy")
+        return { kind: "error", message: t("validateStart.failure.busy") };
       if (outcome.reason === "consent_required") return { kind: "consent_required" };
       // Methodology enforcement, not a fault: the participant's next step is a
       // new screened attempt, not a retry, so this needs its own decision kind

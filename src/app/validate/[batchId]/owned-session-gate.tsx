@@ -111,6 +111,10 @@ function OwnedSessionGateRequest({
     async function present(): Promise<void> {
       const resolved = await proof.current!;
       if (!settled) return;
+      if (resolved.status === "restart") {
+        router.replace("/validate");
+        return;
+      }
       if (resolved.status === "redirectHome" || resolved.status === "absent") {
         router.replace("/");
         return;
@@ -157,7 +161,12 @@ function OwnedSessionGateRequest({
 
   // A denial that somehow reaches render (the effect already navigates home
   // on both) renders nothing further: no sentence, no metadata, no signal.
-  if (outcome.status === "redirectHome" || outcome.status === "absent") return null;
+  if (
+    outcome.status === "redirectHome" ||
+    outcome.status === "absent" ||
+    outcome.status === "restart"
+  )
+    return null;
 
   if (outcome.status === "failed") {
     return (

@@ -294,7 +294,8 @@ export type AllocationFailureReason =
   | "not_configured"
   | "consent_required"
   | "screening_required"
-  | "throttled";
+  | "throttled"
+  | "busy";
 
 /**
  * The result of one allocation request.
