@@ -97,7 +97,7 @@ describe("night judgment form", () => {
     expect(payloads).toEqual([]);
     const next = button("Next")!;
     expect(next.disabled).toBe(true);
-    expect(view.one('[role="status"]').textContent).toBe("Edit the sentence to continue.");
+    expect(view.one('[role="status"]').textContent).toBe("Write the correct sentence to continue.");
     await typeText("correctedInstruction", "   ");
     expect(button("Next")!.disabled).toBe(true);
     await typeText("correctedInstruction", "Mapan idiay parke.");
