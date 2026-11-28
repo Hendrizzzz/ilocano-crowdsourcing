@@ -152,7 +152,8 @@ describe("rating cards cannot express a preference between answers", () => {
         new RegExp(`\\.sd-opt\\.on\\.${tone}\\s*\\{([^}]*)\\}`).exec(NIGHT_CSS)?.[1] ?? "";
       expect(rule, `no selected rule for ${tone}`).toContain(`--color-tone-${tone}-tint`);
       expect(rule).toContain(`border-color: var(--color-tone-${tone})`);
-      expect(rule).toContain(`--shadow-sel-${tone}`);
+      // The quiet pill (skip) has a border and tint but no ring; the three cards add a ring too.
+      if (tone !== "skip") expect(rule).toContain(`--shadow-sel-${tone}`);
       expect(rule).not.toContain("accent");
       expect(tokenValue(`color-tone-${tone}-tint`)).toMatch(/^rgba\(/);
       expect(tokenValue(`shadow-sel-${tone}`)).toBe(`0 0 0 1px var(--color-tone-${tone})`);
@@ -670,5 +671,48 @@ describe("layout stability, reveals and the thank-you route", () => {
       expect(tokenValue(name), `--${name}`).toBeDefined();
     }
     expect(tokenValue("color-ripple")).toBe("#7fa9ff");
+  });
+});
+
+describe("the quiet option and the effort acknowledgement", () => {
+  it("makes cannot-evaluate a compact centred pill with an inline badge shown only when selected", () => {
+    expect(NIGHT_CSS).toMatch(
+      /\.sd-opt\.skip\s*\{[^}]*justify-self:\s*center[^}]*width:\s*auto[^}]*padding:\s*0 20px 0 12px/,
+    );
+    expect(NIGHT_CSS).toMatch(/\.sd-opt\.skip\s*\{[^}]*min-height:\s*44px/);
+    expect(NIGHT_CSS).toMatch(
+      /\.sd-opt\.skip \.sd-chk\s*\{[^}]*position:\s*static[^}]*display:\s*none/,
+    );
+    expect(NIGHT_CSS).toMatch(/\.sd-opt\.skip\.on \.sd-chk\s*\{[^}]*display:\s*flex/);
+    expect(NIGHT_CSS).toMatch(
+      /\.sd-opt\.on\.skip\s*\{[^}]*--color-tone-skip-tint[^}]*box-shadow:\s*none/,
+    );
+  });
+
+  it("glints the just-completed segment once, and colours a translated one with the effort token", () => {
+    expect(NIGHT_CSS).toMatch(
+      /\.sd-seg\.glint::before\s*\{[^}]*animation:\s*glint var\(--duration-glint\) var\(--ease-out\) var\(--delay-glint\) both/,
+    );
+    expect(NIGHT_CSS).not.toMatch(/glint[^;]*infinite/);
+    expect(NIGHT_CSS).toMatch(/@keyframes glint\s*\{\s*to\s*\{\s*transform:\s*translateX\(100%\)/);
+    expect(tokenValue("duration-glint")).toBe("700ms");
+    expect(tokenValue("color-effort")).toBe("var(--color-brand-dot)");
+    expect(tokenValue("color-brand-dot")).toBe("#6fa0ff");
+    expect(NIGHT_CSS).toMatch(/\.sd-seg\.done\.tr::after\s*\{[^}]*--color-effort/);
+  });
+
+  it("ties the effort colour to translation only, never to a rating or a correction", () => {
+    const row =
+      read("src/components/validation/progress-row.tsx") + read("src/components/ui/progress.tsx");
+    expect(row).not.toMatch(/evaluation|correct|incorrect/i);
+  });
+
+  it("cuts the glint under reduced motion and in the lite tier", () => {
+    expect(NIGHT_CSS).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.sd-seg\.glint::before[^}]*animation:\s*none/,
+    );
+    expect(NIGHT_CSS).toMatch(
+      /html\[data-lite\] \.sd \.sd-seg\.glint::before[^}]*animation:\s*none/,
+    );
   });
 });

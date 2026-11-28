@@ -130,6 +130,11 @@ body::-webkit-scrollbar,
     transform: scale(1.7);
   }
 }
+@keyframes glint {
+  to {
+    transform: translateX(100%);
+  }
+}
 @keyframes settle {
   from {
     transform: scale(1.05);
@@ -521,6 +526,20 @@ fieldset {
 .sd-seg.done::after {
   transform: scaleX(1);
 }
+/* EFFORT ACKNOWLEDGEMENT: the just-completed segment glints once; a segment whose sentence was also
+   translated stays Sadino blue. Neutral to the rating: never tied to a correction or to Incorrect. */
+.sd-seg.done.tr::after {
+  background: var(--color-effort);
+}
+.sd-seg.glint::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--gradient-glint);
+  transform: translateX(-100%);
+  animation: glint var(--duration-glint) var(--ease-out) var(--delay-glint) both;
+}
 .sd-seg.now::after {
   transform: scaleX(0.45);
 }
@@ -672,20 +691,30 @@ fieldset {
 .sd-opt.on.skip {
   background: var(--color-tone-skip-tint);
   border-color: var(--color-tone-skip);
-  box-shadow: var(--shadow-sel-skip);
+  box-shadow: none;
   color: var(--color-ink);
 }
+/* The quiet option is a compact centred pill: the badge is inline and shown only when selected. */
 .sd-opt.skip .sd-chk {
+  position: static;
   background: var(--color-tone-skip);
-  top: 50%;
-  right: 12px;
-  margin-top: -10px;
+  margin: 0 0 0 2px;
+  top: auto;
+  right: auto;
+  width: 18px;
+  height: 18px;
+  display: none;
+  opacity: 1;
+  transform: none;
+}
+.sd-opt.skip.on .sd-chk {
+  display: flex;
 }
 .sd-opt.on .sd-ic {
   box-shadow: var(--shadow-icon-sel);
 }
 .sd-opt.skip.on .sd-ic {
-  box-shadow: var(--shadow-icon-sel-skip);
+  box-shadow: var(--shadow-icon-skip);
 }
 .sd-hint {
   margin: 0;
@@ -817,6 +846,10 @@ fieldset {
   font-weight: 500;
   font-size: 15px;
   justify-content: center;
+  justify-self: center;
+  width: auto;
+  padding: 0 20px 0 12px;
+  gap: 10px;
 }
 .sd-opt.skip .sd-ic {
   width: 28px;
@@ -1608,6 +1641,7 @@ html:has(.s-validate) {
 @media (prefers-reduced-motion: reduce) {
   .sd-rv,
   .sd-entry,
+  .sd-seg.glint::before,
   .sd-route *,
   .sd-brand i {
     animation: none !important;
@@ -1615,6 +1649,7 @@ html:has(.s-validate) {
 }
 html[data-lite] .sd .sd-rv,
 html[data-lite] .sd .sd-entry,
+html[data-lite] .sd .sd-seg.glint::before,
 html[data-lite] .sd .sd-route *,
 html[data-lite] .sd .sd-brand i {
   animation: none;

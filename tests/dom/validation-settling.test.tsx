@@ -279,6 +279,64 @@ describe("T-1b — the progress row persists across sentences", () => {
   });
 });
 
+describe("T-1c — effort acknowledgement", () => {
+  it("glints the just-completed segment and marks a translated one, neutral to the rating", async () => {
+    h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
+    h.prefetchScript.set(2, [async () => FINISHED]);
+    h.saveScript.push(
+      async () => recordedFor("OD_0001"),
+      async () => recordedFor("OD_0002"),
+    );
+    mountRunner();
+    await view.settle();
+    expect(view.all(".sd-seg.glint")).toHaveLength(0);
+
+    // Sentence 1: Incorrect (a correction) with NO translation: the segment is not blue.
+    await view.pressAndSettle(view.all(".sd-opts button")[2]!);
+    const field = view.one<HTMLTextAreaElement>('textarea[name="correctedInstruction"]');
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(
+      field,
+      "Edited sentence.",
+    );
+    view.dispatch(field, new window.Event("input", { bubbles: true }));
+    await view.settle();
+    await submitCurrent();
+    expect(view.all(".sd-seg")[0]!.className).toContain("glint");
+    expect(view.all(".sd-seg")[0]!.className).not.toMatch(/tr/);
+
+    // Sentence 2: a plain rating WITH a translation: blue.
+    await view.pressAndSettle(view.one(".sd-tgl"));
+    const en = view.one<HTMLTextAreaElement>('textarea[name="englishTranslation"]');
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(
+      en,
+      "Go to the park.",
+    );
+    view.dispatch(en, new window.Event("input", { bubbles: true }));
+    await view.pressAndSettle(view.all(".sd-opts button")[0]!);
+    await submitCurrent();
+    await view.settle();
+    expect(view.container.textContent).toContain("Thank you.");
+    expect(view.one(".sd-sub").textContent).toBe("3 sentences rated · 1 translated");
+  });
+
+  it("says how many were translated only when some were", async () => {
+    h.prefetchScript.set(1, [async () => ({ status: "finished" }) as RequestNextEntryResult]);
+    h.saveScript.push(async () => recordedFor("OD_0001"));
+    view = mount(
+      <ValidationSessionRunner
+        locale="en"
+        initial={{ batchId: BATCH_ID, entry: E1, position: 1, total: 1, completedCount: 0 }}
+      />,
+    );
+    await view.settle();
+    await answerFully();
+    await submitCurrent();
+    await view.settle();
+    expect(view.one(".sd-sub").textContent).toBe("1 sentences rated.");
+    expect(view.one(".sd-sub").textContent).not.toContain("translated");
+  });
+});
+
 describe("T-2 — an unresolved prefetch waits for the grace, then shows the skeleton", () => {
   it("shows nothing new for the grace, then the skeleton, then reveals the moment it resolves", async () => {
     const prefetch = deferred<RequestNextEntryResult>();

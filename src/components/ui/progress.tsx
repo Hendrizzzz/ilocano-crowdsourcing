@@ -23,8 +23,15 @@ const SEGMENT_CLASS: Record<SegmentState, string> = {
   pending: "sd-seg",
 };
 
-export function segmentClasses(state: SegmentState): string {
-  return SEGMENT_CLASS[state];
+export function segmentClasses(
+  state: SegmentState,
+  options: { readonly translated?: boolean; readonly glint?: boolean } = {},
+): string {
+  const extra =
+    state === "complete"
+      ? `${options.translated ? " tr" : ""}${options.glint ? " glint" : ""}`
+      : "";
+  return SEGMENT_CLASS[state] + extra;
 }
 
 export interface BatchProgressProps {
@@ -36,16 +43,25 @@ export interface BatchProgressProps {
   readonly label: string;
   /** Visible count, composed by the caller, e.g. "2 of 5". */
   readonly count: string;
+  /** 1-based positions whose sentence was also translated: their segment is Sadino blue. */
+  readonly translated?: ReadonlySet<number>;
 }
 
-export function BatchProgress({ index, total, label, count }: BatchProgressProps) {
+export function BatchProgress({ index, total, label, count, translated }: BatchProgressProps) {
   const safeTotal = Math.max(1, total);
   const safeIndex = Math.min(Math.max(index, 1), safeTotal);
   return (
     <>
       <div className="sd-segs" role="img" aria-label={label}>
         {Array.from({ length: safeTotal }, (_, offset) => (
-          <span key={offset} className={segmentClasses(segmentState(offset + 1, safeIndex))} />
+          <span
+            key={offset}
+            className={segmentClasses(segmentState(offset + 1, safeIndex), {
+              translated: translated?.has(offset + 1) ?? false,
+              // One soft glint on the sentence just completed (the one before the current).
+              glint: offset + 1 === safeIndex - 1,
+            })}
+          />
         ))}
       </div>
       <span className="sd-cnt">{count}</span>

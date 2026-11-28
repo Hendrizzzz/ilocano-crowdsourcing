@@ -154,12 +154,21 @@ export function ValidationForm({
 
   function choose(next: Evaluation): void {
     if (submittedEntryId.current === datasetEntryId) return;
+    // Tapping the selected rating again unselects it. Any typed correction draft is kept (hidden)
+    // and comes back when a correction rating is chosen again; the must-differ rule still applies.
+    if (next === evaluation) {
+      setEvaluation(null);
+      setFieldErrors({});
+      return;
+    }
     setEvaluation(next);
     // A correction belongs to the two ratings that require one; it never follows a changed rating.
-    // Moving between those two keeps what was typed; arriving from another rating prefills the
-    // original sentence for the person to edit (no focus is moved).
+    // Moving between those two keeps what was typed; arriving from another rating (or from nothing)
+    // prefills the original sentence only when there is no draft to restore (no focus is moved).
     if (!isCorrectionRequired(next)) setCorrection("");
-    else if (!needsCorrection && originalSentence !== undefined) setCorrection(originalSentence);
+    else if (!needsCorrection && correction.trim() === "" && originalSentence !== undefined) {
+      setCorrection(originalSentence);
+    }
     setFieldErrors({});
   }
 

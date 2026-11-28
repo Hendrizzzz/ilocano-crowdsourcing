@@ -176,6 +176,47 @@ describe("the selected rating is unmistakable", () => {
   });
 });
 
+describe("tapping the selected rating unselects it", () => {
+  it("toggles aria-pressed, has-sel and Next, and tapping again selects", async () => {
+    await choose(0);
+    expect(next().disabled).toBe(false);
+    await choose(0);
+    expect(cards()[0]!.getAttribute("aria-pressed")).toBe("false");
+    expect(view.one(".sd-opts").className).not.toContain("has-sel");
+    expect(next().disabled).toBe(true);
+    await pressNext();
+    expect(payloads).toEqual([]);
+    await choose(0);
+    expect(cards()[0]!.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("keeps a typed correction draft hidden and restores it, still bound by the must-differ rule", async () => {
+    await choose(2);
+    await typeText("correctedInstruction", "Mapan idiay parke.");
+    await choose(2); // unselect
+    expect(view.all("textarea")).toHaveLength(0);
+    expect(next().disabled).toBe(true);
+    await choose(1); // a correction rating again
+    expect(view.one<HTMLTextAreaElement>("textarea").value).toBe("Mapan idiay parke.");
+    expect(next().disabled).toBe(false);
+  });
+
+  it("restores an unedited draft as still disabled (it equals the original)", async () => {
+    await choose(2);
+    await choose(2);
+    await choose(2);
+    expect(view.one<HTMLTextAreaElement>("textarea").value).toBe(ORIGINAL);
+    expect(next().disabled).toBe(true);
+  });
+
+  it("can unselect cannot-evaluate too", async () => {
+    await choose(3);
+    await choose(3);
+    expect(cards()[3]!.getAttribute("aria-pressed")).toBe("false");
+    expect(next().disabled).toBe(true);
+  });
+});
+
 describe("the correction rule", () => {
   it.each([1, 2])(
     "prefills the original and keeps Next disabled until edited (card %i)",

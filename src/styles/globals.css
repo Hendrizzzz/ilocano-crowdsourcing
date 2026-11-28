@@ -71,6 +71,14 @@
   --color-bar-on-accent: rgba(255, 255, 255, 0.35);
   --color-brand-dot: #6fa0ff;
   --color-link-soft: #a9c6ff;
+  /* Effort acknowledgement: a segment whose sentence was also translated. Neutral to the rating. */
+  --color-effort: var(--color-brand-dot);
+  --gradient-glint: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0),
+    rgba(255, 255, 255, 0.95),
+    rgba(255, 255, 255, 0)
+  );
   /* The thank-you route, in the Sadino route-card language: dotted walk, solid ride, blue pin. */
   --color-route-walk: rgba(246, 242, 235, 0.82);
   --color-route-ride: rgba(246, 242, 235, 0.94);
@@ -240,6 +248,9 @@
   /* the two permitted loops: spinner and skeleton pulse */
   --duration-spin: 800ms;
   --duration-pulse: 1600ms;
+  /* one soft glint across a just-completed progress segment */
+  --duration-glint: 700ms;
+  --delay-glint: 50ms;
   /* a conditional block (correction, translation boxes, alerts) opening */
   --duration-reveal: 300ms;
   /* the thank-you route: draw, pin landing, ripple, wordmark dot beat, and the text entering */

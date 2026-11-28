@@ -201,3 +201,18 @@ every animation above (no settle, enter, sentence fade or sheet motion) and keep
   the text block and buttons enter at 750 ms (320 ms). Everything settles by about 1.4 s and the buttons
   never wait for it. Phone: the SVG spans the top 66%; from the 720 px container up it is the right 58%,
   full height.
+
+### The quiet option, unselecting, and effort acknowledgement
+
+- **Cannot confidently evaluate** is a compact centred pill (auto width, 44 px tall, grey border and tint,
+  no halo and no full-width bar). Its check badge is inline and appears only when selected.
+- **Tapping the selected rating unselects it**: `aria-pressed` goes off, `has-sel` is removed and Next is
+  disabled again. A typed correction draft is kept (hidden) and restored when a correction rating
+  (unnatural or incorrect) is chosen again; the must-differ rule still applies to it. An untouched
+  prefill is not a draft, so it is simply prefilled again.
+- **Effort acknowledgement.** The progress segment of the sentence just completed glints once (700 ms
+  translateX sweep, `--duration-glint`). A segment whose sentence was also translated is Sadino blue
+  (`--color-effort`, the brand-dot blue), which is neutral to the rating: it is never tied to a correction
+  or to Incorrect. The thank-you line reads "N sentences rated · M translated" only when M is above zero.
+  There are no correction counts, no leaderboard and no streaks. Reduced motion and the lite tier show no
+  glint.

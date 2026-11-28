@@ -223,6 +223,8 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
   const [prefetchFailed, setPrefetchFailed] = useState(false);
   /** Bumped by Retry so the prefetch for the same position is requested again. */
   const [prefetchAttempt, setPrefetchAttempt] = useState(0);
+  /** 1-based positions of sentences that were also translated (progress colour and the final line). */
+  const [translated, setTranslated] = useState<ReadonlySet<number>>(new Set());
 
   /**
    * Grace and failure timers for one wait. Keyed on the wait id and cleaned up with it, so an
@@ -517,6 +519,10 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
     // Recorded even when the advance below is held: the resume effect completes it once the
     // save confirms, which is what keeps a submit-while-parked from wedging the session.
     submittedRef.current = new Set(submittedRef.current).add(view.entry.id);
+    // Effort acknowledgement only: whether this sentence was also translated. Never the rating.
+    if (payload.englishTranslation != null || payload.filipinoTranslation != null) {
+      setTranslated((current) => new Set(current).add(view.position));
+    }
 
     // A parked failure blocks advancement until it is retried: moving on would strand a
     // response the participant believes is queued, and the unsaved panel below is where it is
@@ -578,7 +584,15 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
               <div className="sd-hd">
                 <h2>{t("validate.finished.label")}</h2>
                 <p className="sd-sub">
-                  {t("validate.finished.body").replace("{total}", String(view.total))}
+                  {translated.size > 0
+                    ? t("validate.finished.body")
+                        .replace("{total}", String(view.total))
+                        .replace(/\.$/, "") +
+                      t("validate.finished.translated").replace(
+                        "{translated}",
+                        String(translated.size),
+                      )
+                    : t("validate.finished.body").replace("{total}", String(view.total))}
                 </p>
               </div>
               {/*
@@ -663,7 +677,12 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
       <div className={takeover ? "hidden" : "contents"}>
         {/* The container and the progress row persist across sentences; only the form is keyed. */}
         <div className="sd-main">
-          <ProgressRow locale={locale} position={view.position} total={view.total} />
+          <ProgressRow
+            locale={locale}
+            position={view.position}
+            total={view.total}
+            translated={translated}
+          />
           <EntryForm
             key={view.entry.id}
             locale={locale}
