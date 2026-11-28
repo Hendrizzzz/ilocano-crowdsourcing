@@ -1,10 +1,12 @@
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ValidationForm } from "@/app/validate/[batchId]/validation-form";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QUICK_RATING_DELAY_MS, ValidationForm } from "@/app/validate/[batchId]/validation-form";
 import { EVALUATION_CHOICES, type ValidationResponseInput } from "@/schemas/validation";
 import { mount, type Mounted } from "./support/dom-harness";
+
 let view: Mounted;
 let payloads: ValidationResponseInput[];
+
 function render(id = "D_1") {
   return (
     <ValidationForm
@@ -14,24 +16,17 @@ function render(id = "D_1") {
     />
   );
 }
-function radios() {
-  return view.all('button[role="radio"]') as HTMLButtonElement[];
+function cards() {
+  return view.all(".sd-opts button") as HTMLButtonElement[];
 }
 function form() {
   return view.one<HTMLFormElement>("form");
 }
-async function submitResponse() {
-  await view.submitFormAndSettle(form());
-  if (view.all("[data-translation-step]").length)
-    await view.pressAndSettle(
-      view.all("button").find((button) => button.textContent === "Skip translation")!,
-    );
+function button(label: string) {
+  return view.all("button").find((b) => b.textContent === label) as HTMLButtonElement | undefined;
 }
 async function choose(index: number) {
-  await view.pressAndSettle(radios()[index]!);
-}
-async function typeCorrection(value: string) {
-  await typeText("correctedInstruction", value);
+  await view.pressAndSettle(cards()[index]!);
 }
 async function typeText(name: string, value: string) {
   const field = view.one<HTMLTextAreaElement>(`textarea[name="${name}"]`);
@@ -42,169 +37,233 @@ async function typeText(name: string, value: string) {
   view.dispatch(field, new window.Event("input", { bubbles: true }));
   await view.settle();
 }
+/** Lets a quick rating's short delay elapse. */
+async function waitQuick() {
+  await act(async () => {
+    vi.advanceTimersByTime(QUICK_RATING_DELAY_MS + 10);
+  });
+}
+
 beforeEach(() => {
+  vi.useFakeTimers();
   payloads = [];
   view = mount(render());
 });
-afterEach(() => view.unmount());
-describe("label-only judgment form", () => {
-  it("renders four equally styled labels with no descriptions or preselection", () => {
-    expect(radios().map((r) => r.textContent)).toEqual(EVALUATION_CHOICES.map((c) => c.label));
-    expect(new Set(radios().map((r) => r.className)).size).toBe(1);
-    expect(radios().every((r) => r.getAttribute("aria-checked") === "false")).toBe(true);
-    expect(view.all("textarea,input")).toHaveLength(0);
-  });
-  it("preserves arrow/Home/End navigation without selecting an answer", () => {
-    const first = radios()[0]!;
-    first.focus();
-    view.dispatch(first, new window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-    expect(document.activeElement).toBe(radios()[1]);
-    view.dispatch(radios()[1]!, new window.KeyboardEvent("keydown", { key: "End", bubbles: true }));
-    expect(document.activeElement).toBe(radios()[3]);
-    view.dispatch(
-      radios()[3]!,
-      new window.KeyboardEvent("keydown", { key: "Home", bubbles: true }),
-    );
-    expect(document.activeElement).toBe(radios()[0]);
-    expect(radios().every((r) => r.getAttribute("aria-checked") === "false")).toBe(true);
-  });
-  it.each(EVALUATION_CHOICES.map((choice, index) => ({ ...choice, index })))(
-    "submits only judgment and any required correction for $value",
-    async ({ value, index }) => {
-      await choose(index);
-      const correction = value === "incorrect" || value === "correct_unnatural";
-      if (correction) await typeCorrection("Mapan idiay parke.");
-      expect(view.all('[role="radiogroup"]')).toHaveLength(1);
-      expect(view.all("textarea")).toHaveLength(correction ? 1 : 0);
-      await submitResponse();
-      expect(payloads).toEqual([
-        correction
-          ? { evaluation: value, correctedInstruction: "Mapan idiay parke." }
-          : { evaluation: value },
-      ]);
-    },
-  );
-  it("refuses missing evaluation or correction and attaches visible errors", async () => {
-    await submitResponse();
-    expect(payloads).toEqual([]);
-    expect(view.one('[role="alert"]').textContent).toContain("choose an evaluation");
-    await choose(2);
-    await submitResponse();
-    expect(payloads).toEqual([]);
-    expect(view.one("textarea").getAttribute("aria-invalid")).toBe("true");
-    await typeCorrection("Mapan idiay parke.");
-    expect(view.one("textarea").getAttribute("aria-invalid")).not.toBe("true");
-  });
-  it("drops stale correction when the participant changes their judgment", async () => {
-    await choose(2);
-    await typeCorrection("Mapan idiay parke.");
-    await choose(0);
+afterEach(() => {
+  view.unmount();
+  vi.useRealTimers();
+});
+
+describe("night judgment form", () => {
+  it("renders four cards in the approved order with no preselection", () => {
+    expect(cards().map((c) => c.textContent)).toEqual(EVALUATION_CHOICES.map((c) => c.label));
+    expect(cards().every((c) => c.getAttribute("aria-pressed") === "false")).toBe(true);
     expect(view.all("textarea")).toHaveLength(0);
-    await submitResponse();
+  });
+
+  it("builds every card from the same structure, differing only in its tone", () => {
+    const structural = cards().map((c) =>
+      c.className.replace(/\b(ok|warn|bad|skip)\b/, "TONE").trim(),
+    );
+    expect(new Set(structural).size).toBe(1);
+    // The accent is not reachable from a rating card.
+    expect(cards().every((c) => !/accent/.test(c.className))).toBe(true);
+  });
+
+  it("saves a quick rating by itself after its delay, with no translation", async () => {
+    await choose(0);
+    expect(payloads).toEqual([]);
+    expect(cards()[0]!.getAttribute("aria-pressed")).toBe("true");
+    await waitQuick();
     expect(payloads).toEqual([{ evaluation: "correct_natural" }]);
   });
-  it("hands up one payload for two same-task skips", async () => {
-    await choose(0);
-    await view.submitFormAndSettle(form());
-    const skip = view.all("button").find((button) => button.textContent === "Skip translation")!;
-    await act(async () => {
-      skip.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
-      skip.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
-    });
-    expect(payloads).toHaveLength(1);
-  });
-  it("resets evaluation, correction, errors and submittable payload for a new entry", async () => {
-    await choose(2);
-    await typeCorrection("Mapan idiay parke.");
-    view.rerender(render("D_2"));
-    expect(radios().every((r) => r.getAttribute("aria-checked") === "false")).toBe(true);
-    expect(view.all("textarea,[role='alert']")).toHaveLength(0);
-    await submitResponse();
-    expect(payloads).toEqual([]);
-  });
-  it("releases the single-flight latch for the next entry after a submitted entry", async () => {
-    await choose(0);
-    await submitResponse();
-    expect(payloads).toHaveLength(1);
-    view.rerender(render("D_2"));
+
+  it("saves cannot_evaluate the same way, never carrying a translation", async () => {
     await choose(3);
-    await submitResponse();
+    await waitQuick();
+    expect(payloads).toEqual([{ evaluation: "cannot_evaluate" }]);
+  });
+
+  it("lets a participant change their mind inside the delay", async () => {
+    await choose(0);
+    await choose(3);
+    await waitQuick();
+    expect(payloads).toEqual([{ evaluation: "cannot_evaluate" }]);
+  });
+
+  it.each([1, 2])("waits for Next and a non-blank correction for card %i", async (index) => {
+    await choose(index);
+    await waitQuick();
+    expect(payloads).toEqual([]);
+    const next = button("Next")!;
+    expect(next.disabled).toBe(true);
+    expect(view.one('[role="status"]').textContent).toBe("Edit the sentence to continue.");
+    await typeText("correctedInstruction", "   ");
+    expect(button("Next")!.disabled).toBe(true);
+    await typeText("correctedInstruction", "Mapan idiay parke.");
+    expect(button("Next")!.disabled).toBe(false);
+    await view.submitFormAndSettle(form());
     expect(payloads).toEqual([
-      { evaluation: "correct_natural" },
-      { evaluation: "cannot_evaluate" },
+      { evaluation: EVALUATION_CHOICES[index]!.value, correctedInstruction: "Mapan idiay parke." },
     ]);
   });
-  it("keeps typed work on a same-entry parent update", async () => {
+
+  it("does not require the correction to differ from the original sentence", async () => {
+    // Identical corrections are valid in the domain schema, so the form adds no extra rule.
     await choose(2);
-    await typeCorrection("Mapan idiay parke.");
-    view.rerender(render());
-    expect(view.one<HTMLTextAreaElement>("textarea").value).toBe("Mapan idiay parke.");
-    expect(view.one("textarea").getAttribute("lang")).toBe("ilo");
-    await submitResponse();
+    await typeText("correctedInstruction", "Same sentence.");
+    await view.submitFormAndSettle(form());
     expect(payloads).toHaveLength(1);
   });
+
+  it("drops a stale correction when the participant changes their rating", async () => {
+    await choose(2);
+    await typeText("correctedInstruction", "Mapan idiay parke.");
+    await choose(0);
+    expect(view.all("textarea")).toHaveLength(0);
+    await waitQuick();
+    expect(payloads).toEqual([{ evaluation: "correct_natural" }]);
+  });
+
+  it("keeps the correction when switching between the two ratings that need one", async () => {
+    await choose(1);
+    await typeText("correctedInstruction", "Mapan idiay parke.");
+    await choose(2);
+    expect(view.one<HTMLTextAreaElement>("textarea").value).toBe("Mapan idiay parke.");
+  });
+
+  it("opens translation boxes and holds the quick save until Next", async () => {
+    await view.pressAndSettle(button("Add translation")!);
+    expect(view.all("textarea")).toHaveLength(2);
+    await choose(0);
+    await waitQuick();
+    expect(payloads).toEqual([]);
+    await view.submitFormAndSettle(form());
+    // Neither box filled: the existing "skip translation" outcome, judgment only.
+    expect(payloads).toEqual([{ evaluation: "correct_natural" }]);
+  });
+
   it.each([
-    { index: 0, fields: { englishTranslation: "Go to the park." } },
-    { index: 1, fields: { filipinoTranslation: "Pumunta sa parke." } },
+    { fields: { englishTranslation: "Go to the park." } },
+    { fields: { filipinoTranslation: "Pumunta sa parke." } },
     {
-      index: 2,
       fields: { englishTranslation: "Go to the park.", filipinoTranslation: "Pumunta sa parke." },
     },
-  ])("saves exactly the chosen translation fields ($index)", async ({ index, fields }) => {
+  ])("saves exactly the filled translation boxes ($fields)", async ({ fields }) => {
+    await view.pressAndSettle(button("Add translation")!);
     await choose(0);
-    await view.submitFormAndSettle(form());
-    expect(payloads).toEqual([]);
-    expect(radios().map((r) => r.textContent)).toEqual(["English", "Filipino", "Both"]);
-    expect(radios().every((r) => r.getAttribute("aria-checked") === "false")).toBe(true);
-    expect(document.activeElement?.textContent).toBe("Would you like to translate this sentence?");
-    await choose(index);
     for (const [name, value] of Object.entries(fields)) await typeText(name, value);
     await view.submitFormAndSettle(form());
     expect(payloads).toEqual([{ evaluation: "correct_natural", ...fields }]);
   });
-  it("refuses an empty chosen translation, then skips in one click without saving a draft", async () => {
+
+  it("treats a whitespace-only translation box as not chosen", async () => {
+    await view.pressAndSettle(button("Add translation")!);
     await choose(0);
+    await typeText("englishTranslation", "   ");
+    await typeText("filipinoTranslation", "Pumunta sa parke.");
     await view.submitFormAndSettle(form());
+    expect(payloads).toEqual([
+      { evaluation: "correct_natural", filipinoTranslation: "Pumunta sa parke." },
+    ]);
+  });
+
+  it("carries a correction and a translation together", async () => {
     await choose(2);
-    await typeText("englishTranslation", "Draft English");
+    await typeText("correctedInstruction", "Mapan idiay parke.");
+    await view.pressAndSettle(button("Add translation")!);
+    await typeText("englishTranslation", "Go to the park.");
+    await view.submitFormAndSettle(form());
+    expect(payloads).toEqual([
+      {
+        evaluation: "incorrect",
+        correctedInstruction: "Mapan idiay parke.",
+        englishTranslation: "Go to the park.",
+      },
+    ]);
+  });
+
+  it("never sends a translation for cannot_evaluate, even if boxes were filled", async () => {
+    await view.pressAndSettle(button("Add translation")!);
+    await typeText("englishTranslation", "Go to the park.");
+    await choose(3);
+    expect(view.all('textarea[name="englishTranslation"]')).toHaveLength(0);
+    await view.submitFormAndSettle(form());
+    expect(payloads).toEqual([{ evaluation: "cannot_evaluate" }]);
+  });
+
+  it("refuses a submit with no rating and shows an alert", async () => {
     await view.submitFormAndSettle(form());
     expect(payloads).toEqual([]);
-    expect(view.one('textarea[name="filipinoTranslation"]').getAttribute("aria-invalid")).toBe(
-      "true",
-    );
-    await view.pressAndSettle(
-      view.all("button").find((b) => b.textContent === "Skip translation")!,
-    );
+    expect(view.one('[role="alert"]').textContent).toContain("choose an evaluation");
+  });
+
+  it("hands up one payload however many times the same entry is triggered", async () => {
+    await view.pressAndSettle(button("Add translation")!);
+    await choose(0);
+    await act(async () => {
+      form().dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+      form().dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(payloads).toHaveLength(1);
+  });
+
+  it("resets rating, correction and boxes for a new entry, and releases the latch", async () => {
+    await choose(2);
+    await typeText("correctedInstruction", "Mapan idiay parke.");
+    view.rerender(render("D_2"));
+    expect(cards().every((c) => c.getAttribute("aria-pressed") === "false")).toBe(true);
+    expect(view.all("textarea")).toHaveLength(0);
+    await choose(0);
+    await waitQuick();
     expect(payloads).toEqual([{ evaluation: "correct_natural" }]);
   });
-  it("uses the correction as the translation basis and clears drafts after changing it", async () => {
+
+  it("keeps typed work on a same-entry parent update", async () => {
     await choose(2);
-    await typeCorrection("Mapan idiay parke.");
-    await view.submitFormAndSettle(form());
-    expect(view.one('[lang="ilo"]').textContent).toBe("Mapan idiay parke.");
-    await choose(0);
-    await typeText("englishTranslation", "Old correction translation");
-    await view.pressAndSettle(
-      view.all("button").find((b) => b.textContent === "Back to judgment")!,
-    );
-    await typeCorrection("Mapan idiay merkado.");
-    await view.submitFormAndSettle(form());
-    expect(view.one('[lang="ilo"]').textContent).toBe("Mapan idiay merkado.");
-    expect(view.all("textarea")).toHaveLength(0);
-    await choose(0);
-    expect(view.one<HTMLTextAreaElement>("textarea").value).toBe("");
+    await typeText("correctedInstruction", "Mapan idiay parke.");
+    view.rerender(render());
+    expect(view.one<HTMLTextAreaElement>("textarea").value).toBe("Mapan idiay parke.");
+    expect(view.one("textarea").getAttribute("lang")).toBe("ilo");
   });
-  it("discards translation drafts when progressing to a different entry", async () => {
+
+  it("does not save a pending quick rating after the entry changes", async () => {
     await choose(0);
-    await view.submitFormAndSettle(form());
-    await choose(0);
-    await typeText("englishTranslation", "Old entry translation");
     view.rerender(render("D_2"));
-    expect(view.all("[data-translation-step]")).toHaveLength(0);
+    await waitQuick();
+    expect(payloads).toEqual([]);
+  });
+
+  it("shows a failed save inline with a retry and a way back, answers kept", async () => {
+    const onRetry = vi.fn();
+    const onBack = vi.fn();
+    view.rerender(
+      <ValidationForm
+        locale="en"
+        datasetEntryId="D_1"
+        onValidSubmit={() => {}}
+        saveNotice={{ kind: "failed", message: "Kept.", onRetry, onBack }}
+      />,
+    );
+    expect(view.one('[role="alert"]').textContent).toContain("Could not save.");
+    await view.pressAndSettle(button("Try again")!);
+    await view.pressAndSettle(button("Back to that sentence")!);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("announces a retrying save without blocking the form", async () => {
+    view.rerender(
+      <ValidationForm
+        locale="en"
+        datasetEntryId="D_1"
+        onValidSubmit={(p) => payloads.push(p)}
+        saveNotice={{ kind: "retrying" }}
+      />,
+    );
+    expect(view.one('[role="status"]').textContent).toContain("Retrying");
     await choose(0);
-    await view.submitFormAndSettle(form());
-    expect(view.all("textarea")).toHaveLength(0);
-    await choose(0);
-    expect(view.one<HTMLTextAreaElement>("textarea").value).toBe("");
+    await waitQuick();
+    expect(payloads).toHaveLength(1);
   });
 });

@@ -15,7 +15,7 @@ import { mount, type Mounted } from "./support/dom-harness";
  *   K-3  no animation classes exist to violate reduced motion
  *   K-4  no fake research content: no sentence, no place name, no Ilocano-like word
  *   K-5  the session loading boundary renders the skeleton inside the route shell
- *   K-6  the start working phase renders the skeleton, never a preparing card
+ *   K-6  the start working phase is the preparing status, not the skeleton
  *   K-7  a failed start replaces any loading presentation with the error state
  *   K-8  the finished card's pending Continue stays an in-button label, not a skeleton
  *
@@ -87,7 +87,7 @@ describe("K-1 — the skeleton carries layout blocks and zero text", () => {
   it("renders block placeholders with no text content at all", () => {
     const skeleton = mountSkeleton();
 
-    // Two layout regions (sentence card, form card) with neutral blocks inside.
+    // Sentence lines, rating-card blocks and a button block, all neutral shapes.
     expect(skeleton.all('[data-skeleton="validation"]').length).toBe(1);
     expect(skeleton.all("span").length).toBeGreaterThan(5);
     // Zero text: nothing here can be mistaken for a sentence under evaluation.
@@ -101,6 +101,8 @@ describe("K-2 — assistive technology meets meaning, not blocks", () => {
 
     const container = skeleton.one('[data-skeleton="validation"]');
     expect(container.getAttribute("aria-busy")).toBe("true");
+    expect(container.getAttribute("role")).toBe("status");
+    expect(container.getAttribute("aria-label")).toBeTruthy();
     // The purely visual pieces expose nothing to assistive technology: the
     // inner presentation wrapper (not the busy container itself, where the
     // two would contradict) is hidden.
@@ -109,8 +111,8 @@ describe("K-2 — assistive technology meets meaning, not blocks", () => {
   });
 });
 
-describe("K-3 — reduced motion has nothing to reduce", () => {
-  it("uses no animation classes anywhere in the skeleton", () => {
+describe("K-3 — the pulse is plain CSS, switched off under reduced motion", () => {
+  it("uses no utility animation classes (the pulse lives in night.css and design-system.test.ts pins its reduced-motion rule)", () => {
     const skeleton = mountSkeleton();
 
     const animated = skeleton
@@ -132,13 +134,11 @@ describe("K-4 — no fake research content", () => {
 });
 
 describe("K-5 — the session loading boundary is the skeleton in the route shell", () => {
-  it("renders heading, description, and skeleton in the shared shell geometry", () => {
-    // `loading.tsx` is an async Server Component, which happy-dom cannot mount
-    // as a client component — so this renders exactly what it renders: the
-    // shared shell with the skeleton in its content slot. The source half
-    // (`validation-server-boundary.test.ts`) pins that the boundary imports
-    // and renders both. What this proves is the geometry: heading once,
-    // description once, skeleton once, in the validation main landmark.
+  it("renders the heading once and the skeleton once, with no controls beside it", () => {
+    // `loading.tsx` is an async Server Component, which happy-dom cannot mount as a client
+    // component, so this renders exactly what it renders: the shared shell with the skeleton in
+    // its content slot. The source half (`validation-server-boundary.test.ts`) pins that the
+    // boundary imports and renders both.
     const loading = mount(
       <ValidationPageShell title={t("validate.meta.title")}>
         <ValidationSkeleton />
@@ -146,57 +146,39 @@ describe("K-5 — the session loading boundary is the skeleton in the route shel
     );
     view = loading;
 
-    expect(loading.one("main#main h1")?.textContent).toBe(t("validate.meta.title"));
-    expect(loading.one("main#main [data-skeleton='validation']")).toBeTruthy();
+    expect(loading.all("h1")).toHaveLength(1);
+    expect(loading.one("h1")?.textContent).toBe(t("validate.meta.title"));
+    expect(loading.one("[data-skeleton='validation']")).toBeTruthy();
     expect(loading.container.textContent ?? "").not.toContain(t("validate.meta.description"));
-    expect(loading.all("main > p")).toHaveLength(0);
-    // No duplicate layout beside the skeleton: no card text, no form, no button.
     expect(loading.all("button").length).toBe(0);
     expect(loading.all("form").length).toBe(0);
-    // The shell container geometry is the contract the handoff preserves.
-    expect(loading.one("main#main")?.getAttribute("class")).toContain("max-w-2xl");
   });
 
-  it("shares container geometry with the presenting shell", async () => {
+  it("routes every validation page through the one shell, which owns no landmark", async () => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
-    const shell = readFileSync(
-      join(process.cwd(), "src", "components", "validation", "validation-page-shell.tsx"),
-      "utf8",
-    );
-    // One shell module owns the main container: the start page, the session
-    // route, and the loading fallback cannot drift because none of them spells
-    // the container itself.
-    expect(shell).toContain("max-w-2xl");
-    const page = readFileSync(join(process.cwd(), "src", "app", "validate", "page.tsx"), "utf8");
-    const session = readFileSync(
-      join(process.cwd(), "src", "app", "validate", "[batchId]", "page.tsx"),
-      "utf8",
-    );
-    const fallback = readFileSync(
-      join(process.cwd(), "src", "app", "validate", "[batchId]", "loading.tsx"),
-      "utf8",
-    );
+    const read = (...parts: string[]) => readFileSync(join(process.cwd(), "src", ...parts), "utf8");
+    const page = read("app", "validate", "page.tsx");
+    const session = read("app", "validate", "[batchId]", "page.tsx");
+    const fallback = read("app", "validate", "[batchId]", "loading.tsx");
     for (const source of [page, session, fallback]) {
       expect(source).toContain("ValidationPageShell");
-    }
-    for (const source of [page, session, fallback]) {
+      // The root layout owns the single `<main>` landmark for the whole public flow.
       expect(source).not.toMatch(/<main[^>]*id="main"/);
     }
+    expect(read("components", "validation", "validation-page-shell.tsx")).not.toContain("<main");
   });
 });
 
-describe("K-6 — the start working phase is the skeleton, not a preparing card", () => {
-  it("shows the skeleton with no preparing copy in English or Filipino", async () => {
+describe("K-6 — the start working phase is the preparing status, not the skeleton", () => {
+  it("shows the status with its spinner and no skeleton", async () => {
     h.startResult = new Promise(() => {});
     const started = mount(<StartBatch locale="en" />);
     view = started;
     await started.settle();
 
-    expect(started.one('[data-skeleton="validation"]')).toBeTruthy();
-    const text = started.container.textContent ?? "";
-    expect(text).not.toContain(t("validateStart.working"));
-    expect(text).not.toContain(t("validateStart.working.ariaLabel"));
+    expect(started.all('[data-skeleton="validation"]')).toHaveLength(0);
+    expect(started.one('[role="status"]').textContent).toContain(t("validateStart.working"));
   });
 });
 
@@ -229,38 +211,27 @@ describe("K-8 — the finished card never renders a skeleton of its own", () => 
   });
 });
 
-describe("K-9 — the skeleton shares geometry with the real UI, not a redraw", () => {
-  it("renders the real EntryCard shell, the real option classes, and the real button size", async () => {
+describe("K-9 — the skeleton shares its structure with the real form, not a redraw", () => {
+  it("uses the form's own regions: row, body, option grid, foot", async () => {
     const skeleton = mountSkeleton();
-    const { ENTRY_CARD_SECTION_CLASS, ENTRY_CARD_INNER_CLASS } =
-      await import("@/components/validation/entry-card");
-    const { answerOptionClasses } = await import("@/components/validation/answer-option-styles");
-    const { buttonClasses } = await import("@/components/ui/button");
-
-    const section = skeleton.all("section")[0]!;
-    for (const token of ENTRY_CARD_SECTION_CLASS.split(" ")) {
-      expect(section.getAttribute("class")).toContain(token);
-    }
-    const inner = section.querySelector("div");
-    for (const token of ENTRY_CARD_INNER_CLASS.split(" ")) {
-      expect(inner?.getAttribute("class")).toContain(token);
-    }
-
-    const options = skeleton.all('[data-skeleton-line="option"]');
-    expect(options).toHaveLength(4);
-    const expectedOption = answerOptionClasses({ selected: false });
-    for (const option of options) {
-      expect(option.getAttribute("class")).toBe(expectedOption);
-      expect(option.querySelectorAll(".h-4")).toHaveLength(1);
-      expect(option.querySelectorAll(".h-3")).toHaveLength(0);
-    }
-
-    // Save-button block mirrors Button size="lg" geometry (min-h-13 px-7 py-3.5, full width).
-    const buttonBlock = skeleton.one('[data-skeleton-line="button"]');
-    const buttonGeometry = buttonClasses({ size: "lg", fullWidth: true });
-    for (const token of ["min-h-13", "px-7", "py-3.5", "w-full"]) {
-      expect(buttonBlock.getAttribute("class")).toContain(token);
-      expect(buttonGeometry).toContain(token);
+    const { ValidationForm } = await import("@/app/validate/[batchId]/validation-form");
+    const real = mount(
+      <ValidationForm
+        locale="en"
+        datasetEntryId="D_1"
+        onValidSubmit={() => {}}
+        progress={{ position: 1, total: 5 }}
+      />,
+    );
+    try {
+      for (const selector of [".sd-main", ".sd-prow", ".sd-body", ".sd-opts", ".sd-foot"]) {
+        expect(skeleton.all(selector).length, `skeleton lacks ${selector}`).toBeGreaterThan(0);
+        expect(real.all(selector).length, `form lacks ${selector}`).toBeGreaterThan(0);
+      }
+      expect(skeleton.all('[data-skeleton-line="option"]')).toHaveLength(3);
+      expect(skeleton.all('[data-skeleton-line="button"]')).toHaveLength(1);
+    } finally {
+      real.unmount();
     }
   });
 

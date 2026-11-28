@@ -4,11 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
-import { ConsentRequired } from "@/components/onboarding/consent-required";
-
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { ValidationSkeleton } from "@/components/validation/validation-skeleton";
+import { StageScreen } from "@/components/night/stage-screen";
+import { StatusScreen } from "@/components/night/status-screen";
 import type { InterfaceLocale } from "@/lib/domain/locale";
 import { translatorFor } from "@/lib/i18n/copy";
 import { batchRoutePath } from "@/lib/validation/batch-route";
@@ -99,7 +96,7 @@ type OrchestrationPhase =
    * beginning a screened one.
    */
   | { readonly kind: "screening_required" }
-  | { readonly kind: "error"; readonly message: string };
+  | { readonly kind: "error"; readonly message: string; readonly reason: string | null };
 
 export function StartBatch({ locale }: StartBatchProps) {
   const t = translatorFor(locale);
@@ -173,7 +170,11 @@ export function StartBatch({ locale }: StartBatchProps) {
       return;
     }
 
-    setPhase({ kind: "error", message: decision.message });
+    setPhase({
+      kind: "error",
+      message: decision.message,
+      reason: outcome.status === "failed" ? outcome.reason : null,
+    });
   }
 
   function run(): void {
@@ -201,75 +202,121 @@ export function StartBatch({ locale }: StartBatchProps) {
     return <ValidationSessionRunner locale={locale} initial={session} />;
   }
 
-  // The working phase shows the validation skeleton rather than a spinner card:
-  // the participant asked for sentences by completing screening, so this wait is
-  // presented as the validation layout arriving rather than as a separate
-  // "start" page. The `validateStart.working` copy stays in the catalog for the
-  // retry control's pending label below, which is a genuine button state, not a
-  // normal-flow card.
+  // The working phase is the "preparing" screen: the participant asked for sentences by completing
+  // screening, so this wait is presented as a short status rather than as a separate start page.
   if (phase.kind === "working") {
-    return <ValidationSkeleton />;
+    return (
+      <>
+        <StageScreen screen="preparing" scene="hero" />
+        <div className="sd-main" role="status">
+          <div className="sd-hd">
+            <h2>{t("validateStart.working")}</h2>
+          </div>
+          <div>
+            <span className="sd-spin" aria-hidden="true" />
+          </div>
+        </div>
+      </>
+    );
   }
 
-  if (phase.kind === "consent_required") return <ConsentRequired />;
+  if (phase.kind === "consent_required") {
+    return (
+      <StatusScreen
+        heading="h2"
+        title={t("consent.heading")}
+        body={t("consent.onward")}
+        action={
+          <Link href="/start" className="sd-cta sd-cta-link">
+            {t("consent.cta")}
+          </Link>
+        }
+      />
+    );
+  }
 
+  if (phase.kind === "no-identity") {
+    return (
+      <StatusScreen
+        heading="h2"
+        title={t("status.noIdentity.title")}
+        body={t("validateStart.noIdentity")}
+        action={
+          <Link href="/start" className="sd-cta sd-cta-link">
+            {t("validateStart.noIdentity.cta")}
+          </Link>
+        }
+      />
+    );
+  }
+
+  if (phase.kind === "exhausted") {
+    return (
+      <StatusScreen
+        heading="h2"
+        title={t("status.exhausted.title")}
+        body={t("validateStart.exhausted")}
+        scene="done"
+      />
+    );
+  }
+
+  if (phase.kind === "screening_required") {
+    return (
+      <StatusScreen
+        heading="h2"
+        title={t("status.screeningRequired.title")}
+        body={t("validateStart.screeningRequired")}
+        action={
+          <button
+            type="button"
+            className="sd-cta"
+            onClick={() => {
+              // Retires the pre-correction attempt the way Finish does: the
+              // identifier is browser-held, so clearing it ends the attempt
+              // with zero server writes, and screening mints the screened one.
+              // Synchronous navigation, like a link: no pending state to report.
+              clearStoredValidatorId();
+              router.push("/start");
+            }}
+          >
+            {t("validateStart.restart")}
+          </button>
+        }
+      />
+    );
+  }
+
+  // The remaining phase is a failed start. The title names the kind of failure; the body is the
+  // catalog's own sentence for it. A closed study offers no retry, because none can succeed.
+  const closed = phase.reason === "not_configured";
   return (
-    <Card as="section" padding="lg" aria-busy={isPending || undefined}>
-      {phase.kind === "no-identity" ? (
-        <div className="flex flex-col gap-2">
-          <p className="text-body text-ink-muted">{t("validateStart.noIdentity")}</p>
-          <p>
-            <Link className="font-display font-bold underline" href="/start">
-              {t("validateStart.noIdentity.cta")}
-            </Link>
-          </p>
-        </div>
-      ) : null}
-
-      {phase.kind === "exhausted" ? (
-        <p className="text-body text-ink-muted">{t("validateStart.exhausted")}</p>
-      ) : null}
-
-      {phase.kind === "screening_required" ? (
-        <div className="flex flex-col gap-3">
-          <p className="text-body text-ink-muted">{t("validateStart.screeningRequired")}</p>
-          <div>
-            <Button
-              type="button"
-              size="lg"
-              onClick={() => {
-                // Retires the pre-correction attempt the way Finish does: the
-                // identifier is browser-held, so clearing it ends the attempt
-                // with zero server writes, and screening mints the screened one.
-                // Synchronous navigation, like a link: no pending state to report.
-                clearStoredValidatorId();
-                router.push("/start");
-              }}
-            >
-              {t("validateStart.restart")}
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      {phase.kind === "error" ? (
-        <div className="flex flex-col gap-3">
-          <p role="alert" className="text-small text-status-alert font-semibold">
-            {phase.message}
-          </p>
-          <div>
-            <Button
-              type="button"
-              size="lg"
-              disabled={isPending}
-              aria-busy={isPending || undefined}
-              onClick={run}
-            >
-              {isPending ? t("validateStart.working") : t("validateStart.begin")}
-            </Button>
-          </div>
-        </div>
-      ) : null}
-    </Card>
+    <StatusScreen
+      heading="h2"
+      alert
+      title={
+        closed
+          ? t("status.closed.title")
+          : phase.reason === "throttled"
+            ? t("status.throttled.title")
+            : phase.reason === "busy"
+              ? t("status.busy.title")
+              : t("status.persistence.title")
+      }
+      body={phase.message}
+      action={
+        closed ? undefined : (
+          <button
+            type="button"
+            className="sd-cta"
+            disabled={isPending}
+            aria-busy={isPending || undefined}
+            onClick={run}
+          >
+            {isPending ? t("validateStart.working") : t("validateStart.begin")}
+          </button>
+        )
+      }
+    />
   );
 }

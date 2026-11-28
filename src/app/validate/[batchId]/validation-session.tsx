@@ -3,12 +3,11 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
+import { StageScreen } from "@/components/night/stage-screen";
 import { EntryCard } from "@/components/validation/entry-card";
 import { ValidationSkeleton } from "@/components/validation/validation-skeleton";
 import { ConsentRequired } from "@/components/onboarding/consent-required";
 
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import type { InterfaceLocale } from "@/lib/domain/locale";
 import { translatorFor } from "@/lib/i18n/copy";
 import { requestNextEntryAction } from "@/lib/validation/next-entry-actions";
@@ -29,7 +28,7 @@ import type { ValidationResponseInput } from "@/schemas/validation";
 import type { AllocatedEntry } from "@/schemas/batch";
 
 import { FinishedBatch } from "./finished-batch";
-import { ValidationForm } from "./validation-form";
+import { ValidationForm, type ValidationFormProps } from "./validation-form";
 
 /**
  * ============================================================================
@@ -80,9 +79,10 @@ import { ValidationForm } from "./validation-form";
  * placement) gates both completion controls. No routine checkpoint message is
  * shown; failures surface as actionable errors.
  *
- * No progress is presented: no sentence x-of-y readout, no saved count, no
- * progress bar, no percentage. Internal placement and counts are still derived
- * server-side; they are simply no longer presented.
+ * Progress is presented as the design's five segments and an "n of N" count (position and total are
+ * the server's figures, passed through unchanged). No saved count, percentage or rate is shown.
+ * Back is not offered: a submitted response is stored immutably, so restoring a previous answer for
+ * editing would silently do nothing.
  */
 
 export interface ValidationSessionInitial {
@@ -604,174 +604,218 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
     advanceOrFlush();
   }
 
+  const unsavedItem = snapshot.unsaved[0] ?? null;
+  const unsavedReason =
+    unsavedItem === null
+      ? null
+      : (() => {
+          const state = snapshot.states[unsavedItem.key];
+          return state !== undefined && state.kind === "unsaved" ? state.reason : null;
+        })();
+  const checkpointBlocked = phase === "finishing" && checkpoint.kind === "blocked";
+  const failed = unsavedItem !== null || checkpointBlocked;
+  const sceneKey = view.entry.scene ?? "neutral";
+
   if (phase === "finishing") {
     const gateComplete = checkpoint.kind === "complete";
     return (
       <>
-        <Card as="section" padding="lg">
-          <h2 className="text-heading">{t("validate.finished.label")}</h2>
-          <p className="text-body text-ink-muted mt-3">{t("validate.finished.body")}</p>
-
-          <SaveStatus
+        <StageScreen screen={failed ? "error" : "done"} scene={failed ? sceneKey : "done"} />
+        {failed ? (
+          <SaveError
             locale={locale}
-            snapshot={snapshot}
+            item={unsavedItem}
+            reason={unsavedReason}
             queue={queueRef.current}
             batchId={initial.batchId}
+            onRetryCheckpoint={() => {
+              setCheckpoint({ kind: "checking" });
+              // Re-run the same checkpoint pass the effect uses: retained payloads retry from
+              // the shared rule, then a single fresh verification decides.
+              void (async () => {
+                const queue = queueRef.current;
+                if (queue === null) return;
+                setCheckpoint(await runCheckpointPass(queue, initial.batchId, activeAttemptId));
+              })();
+            }}
           />
-
-          {checkpoint.kind === "blocked" ? (
-            <div role="alert" className="mt-4 flex flex-col gap-2">
-              <p className="text-small text-status-alert font-semibold">
-                {t("validation.failure.persistence")}
+        ) : (
+          <div className="sd-main">
+            <div className="sd-hd">
+              <h2>{t("validate.finished.label")}</h2>
+              <p className="sd-sub">
+                {t("validate.finished.body").replace("{total}", String(view.total))}
               </p>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Button
-                  type="button"
-                  size="lg"
-                  onClick={() => {
-                    setCheckpoint({ kind: "checking" });
-                    // Re-run the same checkpoint pass the effect uses: retained payloads
-                    // retry from the shared rule, then a single fresh verification decides.
-                    void (async () => {
-                      const queue = queueRef.current;
-                      if (queue === null) return;
-                      setCheckpoint(
-                        await runCheckpointPass(queue, initial.batchId, activeAttemptId),
-                      );
-                    })();
-                  }}
-                >
-                  {t("validation.failure.retry")}
-                </Button>
-              </div>
             </div>
-          ) : null}
-
-          {/*
-            The queue-owning component stays mounted through this card: submissions made on
-            the final entries are still draining above while these controls wait. Both stay
-            unavailable — disabled with aria-busy semantics, and no routine saving message —
-            until the checkpoint proves every placement stored.
-          */}
-          <FinishedBatch locale={locale} gate={{ complete: gateComplete }} />
-        </Card>
+            {/*
+              The queue-owning component stays mounted through this screen: submissions made on
+              the final entries are still draining while these controls wait. Both stay
+              unavailable — disabled with aria-busy semantics, and no routine saving message —
+              until the checkpoint proves every placement stored.
+            */}
+            <FinishedBatch locale={locale} gate={{ complete: gateComplete }} />
+          </div>
+        )}
       </>
     );
   }
 
-  // The transition state: the submitted entry is gone and the next one is not
-  // shown yet. Only the skeleton is on screen — neither entry's real sentence
-  // nor any real control — so there is nothing to answer until the reveal,
-  // and nothing disabled pretending to be an answer.
+  // The transition state: the submitted entry is gone and the next one is not shown yet. Only the
+  // skeleton is on screen — neither entry's real sentence nor any real control — so there is
+  // nothing to answer until the reveal, and nothing disabled pretending to be an answer.
   if (transition !== null) {
     return (
       <>
-        <SaveStatus
-          locale={locale}
-          snapshot={snapshot}
-          queue={queueRef.current}
-          batchId={initial.batchId}
+        <StageScreen
+          screen={failed ? "error" : "validate"}
+          scene={transition.next?.entry.scene ?? sceneKey}
         />
-        <ValidationSkeleton
-          upcomingInstructionLength={sentenceLengthForEntry(transition.next?.entry)}
-        />
+        {failed ? (
+          <SaveError
+            locale={locale}
+            item={unsavedItem}
+            reason={unsavedReason}
+            queue={queueRef.current}
+            batchId={initial.batchId}
+          />
+        ) : (
+          <ValidationSkeleton
+            upcomingInstructionLength={sentenceLengthForEntry(transition.next?.entry)}
+            position={transition.next?.position ?? view.position + 1}
+            total={view.total}
+          />
+        )}
       </>
     );
   }
 
+  // A failed save in the answering phase is shown inline in the form (the participant stays on
+  // the sentence they are answering); only a refusal that needs the consent notice takes over.
+  const takeover = failed && unsavedReason === "consent_required";
+  const retryable =
+    unsavedReason === null ||
+    unsavedReason === "persistence" ||
+    unsavedReason === "not_configured" ||
+    unsavedReason === "throttled";
+  const retrying =
+    unsavedItem === null &&
+    snapshot.pending.length > 0 &&
+    Object.values(snapshot.states).some((state) => state.kind === "retrying");
+  const saveNotice: ValidationFormProps["saveNotice"] =
+    unsavedItem !== null && !takeover
+      ? {
+          kind: "failed",
+          message:
+            unsavedReason === null
+              ? t("validation.failure.persistence")
+              : failureMessageFor(unsavedReason as Parameters<typeof failureMessageFor>[0], t),
+          onRetry: retryable ? () => queueRef.current?.retry(unsavedItem.key) : null,
+          onBack: () => router.push(batchRouteHref(initial.batchId, unsavedItem.position)),
+        }
+      : retrying
+        ? { kind: "retrying" }
+        : undefined;
+
   return (
     <>
-      <EntryCard
-        entry={view.entry}
-        label={t("validate.entry.label")}
-        instructionLabel={t("validate.entry.instructionLabel")}
-      />
-
-      <SaveStatus
-        locale={locale}
-        snapshot={snapshot}
-        queue={queueRef.current}
-        batchId={initial.batchId}
-      />
-
-      <Card as="section" padding="lg">
+      <StageScreen screen={takeover ? "error" : "validate"} scene={sceneKey} />
+      {takeover ? (
+        <SaveError
+          locale={locale}
+          item={unsavedItem}
+          reason={unsavedReason}
+          queue={queueRef.current}
+          batchId={initial.batchId}
+        />
+      ) : null}
+      {/* Kept mounted while a takeover screen shows, so a half-typed correction survives. */}
+      <div className={takeover ? "hidden" : "contents"}>
         <ValidationForm
           key={view.entry.id}
           locale={locale}
           datasetEntryId={view.entry.id}
           onValidSubmit={handleValidSubmit}
+          progress={{ position: view.position, total: view.total }}
+          sentence={<EntryCard entry={view.entry} label={t("validate.entry.label")} />}
+          saveNotice={saveNotice}
         />
-      </Card>
+      </div>
     </>
   );
 }
 
-function SaveStatus({
+/**
+ * The "Could not save." screen. The participant's answers are kept: a payload the server has not
+ * confirmed stays in the save queue, and the retry control runs the same retry the queue always
+ * had. A refusal that retrying cannot fix offers a way back to the sentence instead.
+ */
+export function SaveError({
   locale,
-  snapshot,
+  item,
+  reason,
   queue,
   batchId,
+  onRetryCheckpoint,
 }: {
   locale: InterfaceLocale;
-  snapshot: SaveQueueSnapshot;
+  item: SaveQueueSnapshot["unsaved"][number] | null;
+  reason: string | null;
   queue: SaveQueue | null;
   batchId: string;
+  onRetryCheckpoint?: () => void;
 }) {
   const t = translatorFor(locale);
   const router = useRouter();
 
-  if (snapshot.unsaved.length > 0) {
+  if (reason === "consent_required") {
     return (
-      <div role="alert" className="flex flex-col gap-3">
-        {snapshot.unsaved.map((item) => {
-          const state = snapshot.states[item.key];
-          const reason = state !== undefined && state.kind === "unsaved" ? state.reason : null;
-          const retryable =
-            reason === "persistence" || reason === "not_configured" || reason === "throttled";
-          if (reason === "consent_required") return <ConsentRequired key={item.key} />;
-          return (
-            <div key={item.key} className="flex flex-col gap-2">
-              <p className="text-small text-status-alert font-semibold">
-                {reason === null
-                  ? t("validation.failure.persistence")
-                  : failureMessageFor(reason, t)}
-              </p>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                {retryable ? (
-                  <Button type="button" size="lg" onClick={() => queue?.retry(item.key)}>
-                    {t("validation.failure.retry")}
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    size="lg"
-                    variant="secondary"
-                    onClick={() => router.push(batchRouteHref(batchId, item.position))}
-                  >
-                    {t("validation.failure.backToEntry")}
-                  </Button>
-                )}
-              </div>
-            </div>
-          );
-        })}
+      <div className="sd-main">
+        <ConsentRequired />
       </div>
     );
   }
 
-  // The routine Saving…/Saved indicator was removed by owner decision: a validator
-  // answering steadily does not need a running commentary on background work. What stays
-  // is everything that needs action or explains a hold: the retrying notice while a save
-  // is being retried, and the unsaved alert above.
-  if (snapshot.pending.length > 0) {
-    const retrying = Object.values(snapshot.states).some((state) => state.kind === "retrying");
-    if (!retrying) return null;
-    return (
-      <p role="status" className="text-small text-ink-muted">
-        {t("validation.save.retrying")}
-      </p>
-    );
-  }
+  const retryable =
+    item === null ||
+    reason === null ||
+    reason === "persistence" ||
+    reason === "not_configured" ||
+    reason === "throttled";
+  const message =
+    item === null || reason === null
+      ? t("validation.failure.persistence")
+      : failureMessageFor(reason as Parameters<typeof failureMessageFor>[0], t);
 
-  return null;
+  return (
+    <div className="sd-main" role="alert">
+      <div className="sd-hd">
+        <h2>{t("validation.failure.title")}</h2>
+        <p className="sd-sub">{message}</p>
+      </div>
+      <div className="sd-acts">
+        {retryable ? (
+          <button
+            type="button"
+            className="sd-cta"
+            onClick={() => {
+              if (item !== null) queue?.retry(item.key);
+              else onRetryCheckpoint?.();
+            }}
+          >
+            {t("validation.failure.retry")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="sd-ghost"
+            onClick={() => {
+              if (item !== null) router.push(batchRouteHref(batchId, item.position));
+            }}
+          >
+            {t("validation.failure.backToEntry")}
+          </button>
+        )}
+      </div>
+    </div>
+  );
 }

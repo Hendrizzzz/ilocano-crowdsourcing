@@ -16,8 +16,8 @@ import type { AllocatedEntry } from "@/schemas/batch";
  * would silently corrupt what a participant was shown and therefore what they judged.
  *
  * This component therefore takes an `AllocatedEntry` and renders `entry.instruction` as a text node.
- * Its surrounding chrome — the heading, the field labels, the progress — belongs to the route, which
- * may localize it. The split is along the exact line the requirement draws: research material is
+ * Its surrounding chrome — the progress, the field labels — belongs to the route, which may
+ * localize it. The split is along the exact line the requirement draws: research material is
  * fixed, presentation is localized, and the two never meet.
  *
  * NOTHING here interprets the sentence, offers a suggested correction, or marks a field as
@@ -29,48 +29,29 @@ export interface EntryCardProps {
   /** The single entry this session is presenting. */
   readonly entry: AllocatedEntry;
   /**
-   * Visible heading for the compartment. Passed in rather than looked up, so this file holds no
-   * localized copy of its own — a heading is chrome, and chrome belongs to whoever knows the locale.
+   * Accessible name for the compartment. Passed in rather than looked up, so this file holds no
+   * localized copy of its own — a name is chrome, and chrome belongs to whoever knows the locale.
    */
   readonly label: string;
-  readonly instructionLabel: string;
 }
 
 /**
- * The research material on the validation screen: the Ilocano sentence, and
- * nothing else of the entry. Intended endpoints and the dataset identifier
- * are research-internal — comparison against a stated intent was producing
- * confusion rather than signal, and the identifier is researchers-only — so
- * the component has no prop that could display them. Narrowing the props
- * rather than conditionally hiding is what makes a reintroduction a type
- * error instead of a flag flip.
+ * The research material on the validation screen: the Ilocano sentence, and nothing else of the
+ * entry. Intended endpoints, the scene key and the dataset identifier are not rendered: comparison
+ * against a stated intent was producing confusion rather than signal, and the identifier is
+ * researchers-only — so the component has no prop that could display them. Narrowing what is
+ * rendered, rather than conditionally hiding it, is what makes a reintroduction a visible edit.
+ *
+ * `lang` is declared so a screen reader switches voice rather than reading Ilocano text with an
+ * English voice, which is the difference between an intelligible sentence and an unintelligible
+ * one. No catalog lookup touches this value.
  */
-
-/**
- * Shared shell geometry for the sentence card, exported so the loading
- * skeleton renders the same chrome from the same strings rather than
- * retyping them. Research-material rules are unchanged: this file still
- * renders `entry.instruction` as stored, with no catalog lookup.
- */
-export const ENTRY_CARD_SECTION_CLASS =
-  "rounded-card border-ink bg-paper-raised shadow-brutal-md border-2";
-export const ENTRY_CARD_INNER_CLASS = "px-5 py-4 sm:px-6 sm:py-5";
-export const ENTRY_CARD_LABEL_CLASS = "label-meta text-ink-muted";
-export const ENTRY_CARD_SENTENCE_CLASS =
-  "font-display text-ink mt-2 text-xl leading-relaxed font-bold";
-
-export function EntryCard({ entry, label, instructionLabel }: EntryCardProps) {
+export function EntryCard({ entry, label }: EntryCardProps) {
   return (
-    <section aria-label={label} className={ENTRY_CARD_SECTION_CLASS}>
-      <div className={ENTRY_CARD_INNER_CLASS}>
-        <p className={ENTRY_CARD_LABEL_CLASS}>{instructionLabel}</p>
-        {/* The sentence itself. `lang` is declared so a screen reader switches voice rather than
-            reading Ilocano text with an English voice, which is the difference between an
-            intelligible sentence and an unintelligible one. No catalog lookup touches this value. */}
-        <p lang="ilo" className={ENTRY_CARD_SENTENCE_CLASS}>
-          {entry.instruction}
-        </p>
-      </div>
+    <section aria-label={label} className="sd-sentence">
+      <p lang="ilo" className="sd-sent">
+        {entry.instruction}
+      </p>
     </section>
   );
 }

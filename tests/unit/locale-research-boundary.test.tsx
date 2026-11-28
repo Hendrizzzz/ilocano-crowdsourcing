@@ -7,15 +7,6 @@ import { EntryCard } from "@/components/validation/entry-card";
 import { parseSyntheticDataset } from "@/lib/dataset/synthetic-source";
 import { ENGLISH_COPY, translatorFor } from "@/lib/i18n/copy";
 
-/**
- * The chrome `EntryCard` is HANDED, so the rendered assertion is about the sentence and not about
- * which strings a caller chose to pass in. Every field is present so the assertion cannot pass by a
- * prop being omitted and the corresponding markup disappearing.
- */
-const CHROME = {
-  instructionLabel: ENGLISH_COPY["validate.entry.instructionLabel"],
-} as const;
-
 /** One REAL allocated entry, read from the immutable source rather than written out by hand. */
 function readFirstInstruction(): ReturnType<typeof parseSyntheticDataset>["entries"][number] {
   const { entries } = parseSyntheticDataset(
@@ -272,7 +263,7 @@ describe("the instruction is on the page", () => {
   it("renders the immutable source instruction verbatim with Ilocano language annotation", () => {
     const entry = readFirstInstruction();
     const html = renderToStaticMarkup(
-      <EntryCard entry={entry} {...CHROME} label={ENGLISH_COPY["validate.entry.label"]} />,
+      <EntryCard entry={entry} label={ENGLISH_COPY["validate.entry.label"]} />,
     );
     expect(html).toContain(entry.instruction);
     expect(html).toContain('lang="ilo"');

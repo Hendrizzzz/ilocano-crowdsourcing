@@ -5,7 +5,6 @@ import { useRef, useState, useTransition } from "react";
 
 import { ConsentRequired } from "@/components/onboarding/consent-required";
 
-import { Button } from "@/components/ui/button";
 import type { InterfaceLocale } from "@/lib/domain/locale";
 import { translatorFor } from "@/lib/i18n/copy";
 import { batchRoutePath } from "@/lib/validation/batch-route";
@@ -149,7 +148,7 @@ export function FinishedBatch({ locale, gate }: FinishedBatchProps) {
   const gated = gate?.complete === false;
 
   return (
-    <div className="mt-6 flex flex-col gap-4">
+    <>
       {/*
         The one piece of state this control can report, and it is NOT an error state in the ordinary
         sense. `exhausted` is an ordinary research outcome — every entry remaining was already
@@ -158,13 +157,13 @@ export function FinishedBatch({ locale, gate }: FinishedBatchProps) {
         and as a reassurance that what they submitted is intact, because both are true.
       */}
       {decision?.kind === "exhausted" ? (
-        <p className="text-body text-ink-muted" data-decision="exhausted">
+        <p className="sd-fine" data-decision="exhausted">
           {t("validate.finished.exhausted")}
         </p>
       ) : null}
 
       {decision?.kind === "no-identity" ? (
-        <p className="text-body text-ink-muted" data-decision="no-identity">
+        <p className="sd-fine" data-decision="no-identity">
           {t("validate.finished.failure.invalid")}
         </p>
       ) : null}
@@ -172,33 +171,27 @@ export function FinishedBatch({ locale, gate }: FinishedBatchProps) {
       {/*
         A failure is an `alert`, because it appears in response to something the participant did and
         must be announced — and `exhausted` above is deliberately NOT one, because an ordinary research
-        outcome is not a fault. The message sits in its own element beside the warning glyph, which is
-        the same shape `validation-form.tsx` uses, so the sentence is readable on its own and a test
-        can compare the rendered text against the catalog rather than against a concatenation.
+        outcome is not a fault. The message sits in its own element so the sentence is readable on its
+        own and a test can compare the rendered text against the catalog.
       */}
       {decision?.kind === "error" ? (
-        <p
-          role="alert"
-          className="text-small text-status-alert flex items-start gap-2 font-semibold"
-          data-decision="error"
-        >
-          <span aria-hidden="true">△</span>
+        <p role="alert" className="sd-alert" data-decision="error">
           <span data-decision-message="true">{decision.message}</span>
         </p>
       ) : null}
 
       {decision?.kind === "consent_required" ? <ConsentRequired /> : null}
 
-      <div className="flex flex-col gap-3">
+      <div className="sd-acts">
         {/*
           THE ONLY CONTROL THAT REQUESTS A BATCH on this screen. Counted, not asserted absent:
           `tests/unit/validation-routes.test.tsx` counts its label over the rendered finished
           presentation, and `design.md` D1 requires the count to be exactly one because two paths to
           allocation are two paths that can disagree.
         */}
-        <Button
+        <button
           type="button"
-          size="lg"
+          className="sd-cta"
           disabled={continueState.disabled || gated}
           aria-busy={continueState.ariaBusy || gated || undefined}
           onClick={() => {
@@ -210,7 +203,7 @@ export function FinishedBatch({ locale, gate }: FinishedBatchProps) {
           }}
         >
           {continueState.label}
-        </Button>
+        </button>
 
         {/*
           The finish control, and the ONE place in the application where an attempt token is
@@ -219,17 +212,10 @@ export function FinishedBatch({ locale, gate }: FinishedBatchProps) {
           clear anything before it navigates. `design.md` D3.
 
           The order inside the handler is the specification: discard, then navigate.
-
-          The explanatory note that used to sit beneath this ("Stopping here changes nothing…")
-          was removed by owner decision with its catalog keys: on a screen whose heading already
-          says the batch is finished, it was orientation for a decision the two buttons above
-          already name.
         */}
-        <Button
+        <button
           type="button"
-          variant="secondary"
-          size="lg"
-          fullWidth
+          className="sd-ghost"
           disabled={gated}
           aria-busy={gated || undefined}
           onClick={() => {
@@ -238,8 +224,8 @@ export function FinishedBatch({ locale, gate }: FinishedBatchProps) {
           }}
         >
           {t("validate.finished.finish")}
-        </Button>
+        </button>
       </div>
-    </div>
+    </>
   );
 }

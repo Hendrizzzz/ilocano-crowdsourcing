@@ -6,20 +6,20 @@ export interface ValidationPageShellProps {
   readonly hideHeading?: boolean;
 }
 
+/**
+ * The validation routes' frame. The root layout already supplies the main landmark and the
+ * stage, so this only adds the page heading, kept for assistive technology: the visible screens
+ * carry their own headings and the sentence itself.
+ */
 export function ValidationPageShell({
   title,
   children,
   hideHeading = false,
 }: ValidationPageShellProps) {
   return (
-    <main id="main" className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6 sm:py-12">
-      {hideHeading ? null : (
-        <>
-          <h1 className="text-title">{title}</h1>
-        </>
-      )}
-
-      <div className="mt-8 flex flex-col gap-6">{children}</div>
-    </main>
+    <>
+      {hideHeading ? null : <h1 className="sd-sr">{title}</h1>}
+      {children}
+    </>
   );
 }

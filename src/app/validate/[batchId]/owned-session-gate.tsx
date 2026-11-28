@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
-import { Card } from "@/components/ui/card";
+import { StageScreen } from "@/components/night/stage-screen";
+import { StatusScreen } from "@/components/night/status-screen";
 import { ValidationSkeleton } from "@/components/validation/validation-skeleton";
 import type { InterfaceLocale } from "@/lib/domain/locale";
 import { translatorFor } from "@/lib/i18n/copy";
@@ -131,7 +132,14 @@ function OwnedSessionGateRequest({
 
   // Still proving, or already on the way home: the skeleton is the whole
   // screen, so no sentence is ever in the document before ownership is shown.
-  if (outcome === null) return <ValidationSkeleton />;
+  if (outcome === null) {
+    return (
+      <>
+        <StageScreen screen="loading" scene="neutral" />
+        <ValidationSkeleton />
+      </>
+    );
+  }
 
   if (outcome.status === "presenting") {
     const { session } = outcome;
@@ -151,11 +159,15 @@ function OwnedSessionGateRequest({
 
   if (outcome.status === "finished") {
     return (
-      <Card as="section" padding="lg">
-        <h2 className="text-heading">{t("validate.finished.label")}</h2>
-        <p className="text-body text-ink-muted mt-3">{t("validate.finished.body")}</p>
-        <FinishedBatch locale={locale} />
-      </Card>
+      <>
+        <StageScreen screen="done" scene="done" />
+        <div className="sd-main">
+          <div className="sd-hd">
+            <h2>{t("validate.finished.label")}</h2>
+          </div>
+          <FinishedBatch locale={locale} />
+        </div>
+      </>
     );
   }
 
@@ -168,26 +180,22 @@ function OwnedSessionGateRequest({
   )
     return null;
 
-  if (outcome.status === "failed") {
-    return (
-      <Card as="section" padding="lg">
-        <h2 className="text-heading">{t("validate.failed.label")}</h2>
-        <p className="text-body text-ink-muted mt-3">{t("validate.failed.body")}</p>
-        <p className="text-small text-ink-faint mt-3">
-          {outcome.reason === "invalid"
-            ? t("validate.failed.invalid")
-            : t("validate.failed.persistence")}
-        </p>
-      </Card>
-    );
-  }
+  const reasonText =
+    outcome.status === "failed"
+      ? outcome.reason === "invalid"
+        ? t("validate.failed.invalid")
+        : t("validate.failed.persistence")
+      : null;
 
-  // Unreachable: every outcome member is handled above. Kept as a render
-  // rather than a throw so a future outcome member fails visibly, not blankly.
+  // A failed read (and the unreachable fallback) is the shared status screen: nothing changed and
+  // nothing was lost.
   return (
-    <Card as="section" padding="lg">
-      <h2 className="text-heading">{t("validate.failed.label")}</h2>
-      <p className="text-body text-ink-muted mt-3">{t("validate.failed.body")}</p>
-    </Card>
+    <StatusScreen
+      heading="h2"
+      alert
+      title={t("validate.failed.label")}
+      body={reasonText ? `${t("validate.failed.body")} ${reasonText}` : t("validate.failed.body")}
+      scene="neutral"
+    />
   );
 }

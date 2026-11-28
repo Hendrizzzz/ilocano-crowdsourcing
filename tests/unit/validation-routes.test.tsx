@@ -98,7 +98,7 @@ beforeEach(() => {
 });
 
 describe("the session route renders a neutral shell and nothing else", () => {
-  it("renders the heading without a description with the shell geometry", async () => {
+  it("renders the heading without a description inside the shell", async () => {
     const { default: Page } = await loadSessionPage();
 
     const html = await renderRoute(Page as never);
@@ -106,8 +106,8 @@ describe("the session route renders a neutral shell and nothing else", () => {
     expect(html).toContain(EN("validate.meta.title"));
     expect(html).not.toContain(EN("validate.meta.description"));
     expect(countOccurrences(html, "<h1")).toBe(1);
-    expect(html).toContain("<main");
-    expect(html).toContain('id="main"');
+    // The root layout owns the main landmark; the shell adds only the page heading.
+    expect(html).not.toContain("<main");
   });
 
   it("reveals no sentence, entry id, option, or outcome copy before proof", async () => {
@@ -118,7 +118,7 @@ describe("the session route renders a neutral shell and nothing else", () => {
     expect(html).not.toContain(INSTRUCTION);
     for (const sentence of OTHER_SENTENCES) expect(html).not.toContain(sentence);
     expect(html).not.toContain("OD_0007");
-    expect(html).not.toContain(EN("validate.entry.instructionLabel"));
+    expect(html).not.toContain(EN("validate.entry.label"));
     expect(html).not.toContain(EN("validate.finished.label"));
     expect(html).not.toContain(EN("validate.failed.label"));
     expect(html).not.toContain(EN("validate.absent.label"));

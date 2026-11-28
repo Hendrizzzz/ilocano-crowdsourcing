@@ -1,6 +1,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { QUICK_RATING_DELAY_MS } from "@/app/validate/[batchId]/validation-form";
 import {
   ENTRY_TRANSITION_MS,
   ValidationSessionRunner,
@@ -160,16 +161,20 @@ function mountRunner(initial = { entry: E1, position: 1 }): void {
 
 function answerFully(): (index: number) => Promise<void> {
   return async (index: number) => {
-    const group = view.all('[role="radiogroup"]')[0] as HTMLElement;
-    const buttons = Array.from(group.querySelectorAll('button[role="radio"]'));
+    const buttons = view.all(".sd-opts button");
     await view.pressAndSettle(buttons[index]!);
   };
 }
 
+/** A quick rating saves by itself after its short delay; one that needs Next is submitted. */
 async function submitCurrent(): Promise<void> {
-  await view.submitFormAndSettle(view.one("form"));
-  const skip = view.all("button").find((button) => button.textContent === "Skip translation");
-  if (skip) await view.pressAndSettle(skip);
+  if (view.all('button[type="submit"]').length > 0) {
+    await view.submitFormAndSettle(view.one("form"));
+    return;
+  }
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, QUICK_RATING_DELAY_MS + 100));
+  });
 }
 
 /**
@@ -345,8 +350,7 @@ describe("S-3/S-4 — skeleton transition with a save still open", () => {
     // revealed entry, or the press meets a skeleton with no form.
     await waitTransition();
     // Type into the NEW entry while the old save is still open.
-    const group = view.all('[role="radiogroup"]')[0] as HTMLElement;
-    const buttons = Array.from(group.querySelectorAll('button[role="radio"]'));
+    const buttons = view.all(".sd-opts button");
     await view.pressAndSettle(buttons[3]!);
 
     await view.settle(() => {
@@ -354,7 +358,7 @@ describe("S-3/S-4 — skeleton transition with a save still open", () => {
     });
 
     // The new entry's answer survived the old entry's confirmation.
-    const checked = view.all('button[role="radio"][aria-checked="true"]');
+    const checked = view.all('.sd-opts button[aria-pressed="true"]');
     expect(checked).toHaveLength(1);
     expect(checked[0]?.textContent).toMatch(/Cannot confidently evaluate/);
   });
@@ -455,7 +459,7 @@ describe("S-7/S-8 — failure, retry, and refusal", () => {
     // Advanced (the entry was answerable), but the refusal parks the response: exactly one
     // submission, an alert naming the failure, and no silent drop.
     expect(h.saves).toHaveLength(1);
-    expect(view.one('[role="alert"]').textContent).toMatch(/nothing was saved/i);
+    expect(view.one('[role="alert"]').textContent).toMatch(/answers are kept/i);
     // No retry storm for a refusal that re-sending cannot fix.
     await view.settle();
     expect(h.saves).toHaveLength(1);
@@ -617,7 +621,7 @@ describe("S-9 — worker occupancy never holds advancement", () => {
     });
     // In-place finished card, still no navigation: the checkpoint owns the controls now.
     expect(h.pushes).toHaveLength(0);
-    expect(view.container.textContent).toMatch(/batch is finished/i);
+    expect(view.container.textContent).toMatch(/thank you/i);
   });
 });
 
@@ -641,7 +645,7 @@ describe("S-10 — the final entry checkpoints in place without navigating", () 
 
     // No navigation on the final entry: the queue stays mounted under the finished card.
     expect(h.pushes).toHaveLength(0);
-    expect(view.container.textContent).toMatch(/batch is finished/i);
+    expect(view.container.textContent).toMatch(/thank you/i);
     // While the save is still open the checkpoint cannot have completed: both controls gated.
     const buttons = view.all("button");
     expect(buttons.length).toBeGreaterThanOrEqual(2);
@@ -651,7 +655,7 @@ describe("S-10 — the final entry checkpoints in place without navigating", () 
     });
     await view.settle();
     expect(h.pushes).toHaveLength(0);
-    expect(view.container.textContent).toMatch(/batch is finished/i);
+    expect(view.container.textContent).toMatch(/thank you/i);
   });
 });
 
@@ -683,11 +687,12 @@ describe("S-12 — double submit sends once", () => {
     await view.settle();
 
     await answerFully()(0);
-    await view.submitFormAndSettle(view.one("form"));
-    const skip = view.all("button").find((button) => button.textContent === "Skip translation")!;
+    // Open the translation boxes so the rating waits for Next, then submit twice in ONE task.
+    await view.pressAndSettle(view.one(".sd-tgl"));
+    const form = view.one("form");
     await act(async () => {
-      skip.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
-      skip.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
     });
 
     expect(h.saves).toHaveLength(1);
@@ -705,8 +710,7 @@ describe("S-13 — locale re-render touches neither queue nor prefetch", () => {
     const prefetchesBefore = h.prefetchCalls.length;
 
     // Type half an answer, then switch language via a same-instance re-render.
-    const group = view.all('[role="radiogroup"]')[0] as HTMLElement;
-    const buttons = Array.from(group.querySelectorAll('button[role="radio"]'));
+    const buttons = view.all(".sd-opts button");
     await view.pressAndSettle(buttons[0]!);
 
     view.rerender(
@@ -719,7 +723,7 @@ describe("S-13 — locale re-render touches neither queue nor prefetch", () => {
     expect(h.prefetchCalls.length).toBe(prefetchesBefore);
     expect(h.saves).toHaveLength(0);
     // The half-typed answer survived the language change.
-    expect(view.all('button[role="radio"][aria-checked="true"]')).toHaveLength(1);
+    expect(view.all('.sd-opts button[aria-pressed="true"]')).toHaveLength(1);
   });
 });
 

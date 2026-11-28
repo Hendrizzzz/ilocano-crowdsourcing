@@ -1,21 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
-import { Button } from "@/components/ui/button";
-import { Field, controlClasses } from "@/components/ui/field";
-import { AnswerGroup } from "@/components/validation/answer-option";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+import { BatchProgress } from "@/components/ui/progress";
+import { RatingCards } from "@/components/validation/rating-cards";
+import { isCorrectionRequired } from "@/lib/domain/validation-response";
 import type { InterfaceLocale } from "@/lib/domain/locale";
 import { EVALUATION_LABEL_KEYS, translatorFor } from "@/lib/i18n/copy";
-import {
-  EMPTY_ENTRY_FORM_INPUT,
-  checkEntryForm,
-  entryFormFields,
-  type EntryFormInput,
-} from "@/lib/validation/entry-form-flow";
+import { checkEntryForm } from "@/lib/validation/entry-form-flow";
 import {
   EVALUATION_CHOICES,
-  evaluationSchema,
   validationResponseInputSchema,
+  type Evaluation,
   type ValidationResponseInput,
 } from "@/schemas/validation";
 
@@ -23,62 +19,115 @@ export interface ValidationFormProps {
   readonly locale: InterfaceLocale;
   readonly datasetEntryId: string;
   readonly onValidSubmit: (payload: ValidationResponseInput) => void;
+  /** Where the participant is in the batch. Presentation only. */
+  readonly progress?: { readonly position: number; readonly total: number };
+  /** The sentence being judged, rendered at the top of the scrolling body. */
+  readonly sentence?: ReactNode;
+  /**
+   * A save that did not go through. `retrying` is a quiet notice (answering is never blocked);
+   * `failed` shows the alert with "Try again" and a way back to the unsaved sentence. The
+   * participant's answers are kept either way: the save queue holds the payloads.
+   */
+  readonly saveNotice?:
+    | { readonly kind: "retrying" }
+    | {
+        readonly kind: "failed";
+        readonly message: string;
+        readonly onRetry: (() => void) | null;
+        readonly onBack: () => void;
+      };
 }
 
-type TranslationChoice = "english" | "filipino" | "both";
-const EMPTY_TRANSLATIONS = { englishTranslation: "", filipinoTranslation: "" };
+/**
+ * How long a quick rating waits before it is saved and the next sentence appears. Long enough to
+ * see the pressed state and to change one's mind; pressing another card or opening the
+ * translation boxes inside this window cancels the save. PRESENTATION ONLY: it never gates
+ * persistence.
+ */
+export const QUICK_RATING_DELAY_MS = 420;
 
-/** One response is enqueued only after translation is explicitly supplied or skipped. */
-export function ValidationForm({ locale, datasetEntryId, onValidSubmit }: ValidationFormProps) {
+/**
+ * Interface text for the optional research-translation boxes. Kept beside the form, as it was
+ * before the redesign, and deliberately not in the catalog: the catalog guard
+ * (`locale-copy.test.ts`) keeps research-translation fields out of it so the interface language
+ * and the research translations can never be confused for one another.
+ */
+const TRANSLATION_TEXT = {
+  add: "Add translation",
+  english: "English translation (optional)",
+  englishAria: "English translation, optional",
+  filipino: "Filipino translation (optional)",
+  filipinoAria: "Filipino translation, optional",
+} as const;
+
+/**
+ * One sentence's judgment.
+ *
+ * A rating that needs nothing more (correct and natural, or cannot evaluate) is saved on its own
+ * a moment after it is chosen. "Correct but sounds unnatural" and "Incorrect" require a non-blank
+ * Ilocano correction first and are saved with Next. Translations are optional: "Add translation"
+ * reveals an English and a Filipino box, and whichever are filled in are saved with the judgment
+ * (English, Filipino, or both); a box left blank is simply not saved, and a response with neither
+ * is the existing "skip translation" outcome. "Cannot confidently evaluate" never carries a
+ * translation. One response is handed up per entry; a second trigger for the same entry is
+ * ignored.
+ */
+export function ValidationForm({
+  locale,
+  datasetEntryId,
+  onValidSubmit,
+  progress,
+  sentence,
+  saveNotice,
+}: ValidationFormProps) {
   const t = translatorFor(locale);
-  const [input, setInput] = useState<EntryFormInput>(EMPTY_ENTRY_FORM_INPUT);
-  const [stage, setStage] = useState<"judgment" | "translation">("judgment");
-  const [choice, setChoice] = useState<TranslationChoice | null>(null);
-  const [translations, setTranslations] = useState(EMPTY_TRANSLATIONS);
+  const [evaluation, setEvaluation] = useState<Evaluation | null>(null);
+  const [correction, setCorrection] = useState("");
+  const [translationOpen, setTranslationOpen] = useState(false);
+  const [english, setEnglish] = useState("");
+  const [filipino, setFilipino] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, string>>>({});
-  const [isPending, startTransition] = useTransition();
   const submittedEntryId = useRef<string | null>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
   const [entryId, setEntryId] = useState(datasetEntryId);
   if (entryId !== datasetEntryId) {
     setEntryId(datasetEntryId);
-    setInput(EMPTY_ENTRY_FORM_INPUT);
-    setStage("judgment");
-    setChoice(null);
-    setTranslations(EMPTY_TRANSLATIONS);
+    setEvaluation(null);
+    setCorrection("");
+    setTranslationOpen(false);
+    setEnglish("");
+    setFilipino("");
     setFieldErrors({});
   }
-  useEffect(() => {
-    if (stage === "translation") heading.current?.focus();
-  }, [stage]);
 
-  function edit<K extends keyof EntryFormInput>(key: K, value: EntryFormInput[K]): void {
-    setInput((current) => ({ ...current, [key]: value }));
-    // A translation of a previous judgment/correction must never follow a changed sentence.
-    setChoice(null);
-    setTranslations(EMPTY_TRANSLATIONS);
-    setFieldErrors({});
-  }
-  function commit(skip: boolean): void {
+  const needsCorrection = evaluation !== null && isCorrectionRequired(evaluation);
+  const canTranslate = evaluation !== "cannot_evaluate";
+  const nextDisabled = needsCorrection && correction.trim().length === 0;
+  const showNext = needsCorrection || (translationOpen && evaluation !== null);
+  const quick = evaluation !== null && !needsCorrection && !translationOpen;
+
+  // The timer fires `commit` as it is at that moment; it is keyed on what starts or stops it.
+  const commitRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    commitRef.current = commit;
+  });
+
+  useEffect(() => {
+    if (!quick) return;
+    const timer = setTimeout(() => commitRef.current(), QUICK_RATING_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [quick, evaluation, datasetEntryId]);
+
+  function commit(): void {
     if (submittedEntryId.current === datasetEntryId) return;
-    const judgment = checkEntryForm(input);
+    const judgment = checkEntryForm({ evaluation, correctedInstruction: correction });
     if (!judgment.complete) {
-      setStage("judgment");
       setFieldErrors(judgment.fieldErrors);
       return;
     }
     const payload: ValidationResponseInput = { ...judgment.payload };
-    if (!skip && input.evaluation !== "cannot_evaluate") {
-      if (choice === null) {
-        setFieldErrors({
-          translationChoice: "Choose English, Filipino, or both, or use Skip translation.",
-        });
-        return;
-      }
-      if (choice === "english" || choice === "both")
-        payload.englishTranslation = translations.englishTranslation;
-      if (choice === "filipino" || choice === "both")
-        payload.filipinoTranslation = translations.filipinoTranslation;
+    if (translationOpen && canTranslate) {
+      if (english.trim().length > 0) payload.englishTranslation = english;
+      if (filipino.trim().length > 0) payload.filipinoTranslation = filipino;
     }
     const parsed = validationResponseInputSchema.safeParse(payload);
     if (!parsed.success) {
@@ -93,187 +142,145 @@ export function ValidationForm({ locale, datasetEntryId, onValidSubmit }: Valida
     setFieldErrors({});
     onValidSubmit(parsed.data);
   }
-  function submit(): void {
-    if (stage === "translation") {
-      commit(false);
-      return;
-    }
-    const judgment = checkEntryForm(input);
-    if (!judgment.complete) {
-      setFieldErrors(judgment.fieldErrors);
-      return;
-    }
-    if (input.evaluation === "cannot_evaluate") {
-      commit(true);
-      return;
-    }
+
+  function choose(next: Evaluation): void {
+    if (submittedEntryId.current === datasetEntryId) return;
+    setEvaluation(next);
+    // A correction belongs to the two ratings that require one; it never follows a changed rating.
+    if (!isCorrectionRequired(next)) setCorrection("");
     setFieldErrors({});
-    setStage("translation");
   }
-  const fields = entryFormFields(input.evaluation);
+
+  const correctionError = fieldErrors.correctedInstruction;
+  const showHint = nextDisabled || Boolean(correctionError);
+
   return (
     <form
+      className="sd-main"
       noValidate
-      className="flex flex-col gap-6"
       onSubmit={(event) => {
         event.preventDefault();
-        if (submittedEntryId.current !== datasetEntryId) startTransition(submit);
+        if (nextDisabled) return;
+        commit();
       }}
     >
-      {stage === "judgment" ? (
-        <>
-          <AnswerGroup
-            legend={t("validation.evaluation.legend")}
-            hint={t("validation.evaluation.hint")}
-            options={EVALUATION_CHOICES.map((option) => ({
-              value: option.value,
-              label: t(EVALUATION_LABEL_KEYS[option.value]),
-            }))}
-            value={input.evaluation}
-            onChange={(value) => {
-              const result = evaluationSchema.safeParse(value);
-              if (result.success) edit("evaluation", result.data);
-            }}
-            disabled={isPending}
-            error={fieldErrors.evaluation}
+      {progress ? (
+        <div className="sd-prow">
+          <BatchProgress
+            index={progress.position}
+            total={progress.total}
+            label={t("validation.progress.label")
+              .replace("{position}", String(progress.position))
+              .replace("{total}", String(progress.total))}
+            count={t("validation.progress.count")
+              .replace("{position}", String(progress.position))
+              .replace("{total}", String(progress.total))}
           />
-          {fields.correction ? (
-            <Field
-              label={t("validation.correction.label")}
+        </div>
+      ) : null}
+
+      <div className="sd-body">
+        {sentence}
+        <RatingCards
+          legend={t("validation.evaluation.legend")}
+          options={EVALUATION_CHOICES.map((option) => ({
+            value: option.value,
+            label: t(EVALUATION_LABEL_KEYS[option.value]),
+          }))}
+          value={evaluation}
+          onChange={choose}
+          error={fieldErrors.evaluation}
+        />
+
+        {needsCorrection ? (
+          <div className="sd-fld">
+            <label className="sd-fl" htmlFor="correctedInstruction">
+              {t("validation.correction.label")}
+            </label>
+            <textarea
+              id="correctedInstruction"
               name="correctedInstruction"
-              description={t("validation.correction.description")}
-              error={fieldErrors.correctedInstruction}
-              required
-            >
-              {({ id, describedBy, invalid }) => (
-                <textarea
-                  id={id}
-                  name="correctedInstruction"
-                  lang="ilo"
-                  rows={3}
-                  value={input.correctedInstruction}
-                  disabled={isPending}
-                  aria-describedby={describedBy}
-                  aria-invalid={invalid}
-                  onChange={(event) => edit("correctedInstruction", event.currentTarget.value)}
-                  className={controlClasses({ invalid })}
-                />
-              )}
-            </Field>
-          ) : null}
-          <Button type="submit" size="lg" disabled={isPending} aria-busy={isPending || undefined}>
-            {input.evaluation === "cannot_evaluate" ? "Save and continue" : "Continue"}
-          </Button>
-        </>
-      ) : (
-        <>
-          <div className="flex flex-col gap-3" data-translation-step="true">
-            <h2 ref={heading} tabIndex={-1} className="text-heading">
-              Would you like to translate this sentence?
-            </h2>
-            <p className="text-small text-ink-muted">
-              You can translate into English, Filipino, or both. Translation is optional.
-            </p>
-            {fields.correction ? (
-              <div className="flex flex-col gap-2">
-                <p className="text-small font-semibold">Translate your corrected sentence:</p>
-                <p lang="ilo" className="text-body">
-                  {input.correctedInstruction}
-                </p>
-              </div>
-            ) : null}
-          </div>
-          <AnswerGroup
-            legend="Choose a language"
-            options={[
-              { value: "english", label: "English" },
-              { value: "filipino", label: "Filipino" },
-              { value: "both", label: "Both" },
-            ]}
-            value={choice}
-            onChange={(value) => {
-              if (value === "english" || value === "filipino" || value === "both") {
-                setChoice(value);
-                setFieldErrors({});
-              }
-            }}
-            disabled={isPending}
-            error={fieldErrors.translationChoice}
-          />
-          {(["englishTranslation", "filipinoTranslation"] as const)
-            .filter(
-              (name) =>
-                choice === "both" ||
-                (choice === "english" && name === "englishTranslation") ||
-                (choice === "filipino" && name === "filipinoTranslation"),
-            )
-            .map((name) => (
-              <Field
-                key={name}
-                name={name}
-                label={
-                  name === "englishTranslation" ? "English translation" : "Filipino translation"
-                }
-                error={fieldErrors[name]}
-                required
-              >
-                {({ id, describedBy, invalid }) => (
-                  <textarea
-                    id={id}
-                    name={name}
-                    lang={name === "englishTranslation" ? "en" : "fil"}
-                    rows={3}
-                    value={translations[name]}
-                    disabled={isPending}
-                    aria-describedby={describedBy}
-                    aria-invalid={invalid}
-                    onChange={(event) => {
-                      const value = event.currentTarget.value;
-                      setTranslations((current) => ({
-                        ...current,
-                        [name]: value,
-                      }));
-                      setFieldErrors({});
-                    }}
-                    className={controlClasses({ invalid })}
-                  />
-                )}
-              </Field>
-            ))}
-          <div className="flex flex-col gap-3">
-            {choice !== null ? (
-              <Button
-                type="submit"
-                size="lg"
-                disabled={isPending}
-                aria-busy={isPending || undefined}
-              >
-                Save translations and continue
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              variant="secondary"
-              size="lg"
-              disabled={isPending}
-              onClick={() => startTransition(() => commit(true))}
-            >
-              Skip translation
-            </Button>
-            <Button
-              type="button"
-              variant="quiet"
-              disabled={isPending}
-              onClick={() => {
-                setStage("judgment");
+              className="sd-ta"
+              rows={1}
+              lang="ilo"
+              spellCheck={false}
+              value={correction}
+              aria-invalid={correctionError ? true : undefined}
+              aria-describedby={showHint ? "correction-hint" : undefined}
+              onChange={(event) => {
+                setCorrection(event.currentTarget.value);
                 setFieldErrors({});
               }}
-            >
-              Back to judgment
-            </Button>
+            />
+            {showHint ? (
+              <p id="correction-hint" className="sd-hint" role="status">
+                {t("validation.correction.hint")}
+              </p>
+            ) : null}
           </div>
-        </>
-      )}
+        ) : null}
+
+        {translationOpen && canTranslate ? (
+          <div className="sd-two">
+            <textarea
+              name="englishTranslation"
+              className="sd-ta"
+              rows={1}
+              lang="en"
+              placeholder={TRANSLATION_TEXT.english}
+              aria-label={TRANSLATION_TEXT.englishAria}
+              value={english}
+              onChange={(event) => setEnglish(event.currentTarget.value)}
+            />
+            <textarea
+              name="filipinoTranslation"
+              className="sd-ta"
+              rows={1}
+              lang="fil"
+              spellCheck={false}
+              placeholder={TRANSLATION_TEXT.filipino}
+              aria-label={TRANSLATION_TEXT.filipinoAria}
+              value={filipino}
+              onChange={(event) => setFilipino(event.currentTarget.value)}
+            />
+          </div>
+        ) : null}
+
+        {saveNotice?.kind === "failed" ? (
+          <p className="sd-alert" role="alert">
+            <b>{t("validation.failure.title")}</b>
+            {saveNotice.message}
+          </p>
+        ) : null}
+        {saveNotice?.kind === "retrying" ? (
+          <p className="sd-retry" role="status">
+            <span className="sd-spin sm" aria-hidden="true" />
+            {t("validation.save.retrying")}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="sd-foot">
+        {saveNotice?.kind === "failed" ? (
+          <button type="button" className="sd-tgl" onClick={saveNotice.onBack}>
+            {t("validation.failure.backToEntry")}
+          </button>
+        ) : !translationOpen && canTranslate ? (
+          <button type="button" className="sd-tgl" onClick={() => setTranslationOpen(true)}>
+            {TRANSLATION_TEXT.add}
+          </button>
+        ) : null}
+        {saveNotice?.kind === "failed" && saveNotice.onRetry !== null ? (
+          <button type="button" className="sd-cta" onClick={saveNotice.onRetry}>
+            {t("validation.failure.retry")}
+          </button>
+        ) : null}
+        {showNext && saveNotice?.kind !== "failed" ? (
+          <button type="submit" className="sd-cta" disabled={nextDisabled}>
+            {t("validation.next")}
+          </button>
+        ) : null}
+      </div>
     </form>
   );
 }

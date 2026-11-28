@@ -321,7 +321,7 @@ describe("AO-6 — failure renders honestly with a retry", () => {
     expect(h.pushes).toEqual([]);
     expect(replacedHrefs).toEqual([]);
     const alert = view.one('[role="alert"]');
-    expect(alert.textContent).toBe(t("validateStart.failure.persistence"));
+    expect(alert.textContent).toContain(t("validateStart.failure.persistence"));
 
     // The retry is the only button on the error state. Pressing it re-runs the
     // single orchestration exactly once more, and the recovered handoff renders
@@ -402,26 +402,25 @@ describe("AO-10 — the island carries no title and the working state is a skele
     view.unmount();
     view = await mountSettled();
 
+    // The page shell owns the single `h1`; the status screen's title is an `h2`.
     expect(view.all("h1").length).toBe(0);
-    expect(view.all("h2").length).toBe(0);
     expect(view.container.innerHTML).toContain(t("validateStart.exhausted"));
   });
 
-  it("shows the validation skeleton while working, never a preparing card", async () => {
-    // Mount settles past working on the default fixture, so hold the run
-    // open: the orchestration mock below never resolves, leaving the island in
-    // its working phase while the assertions run.
+  it("shows the preparing status while working", async () => {
+    // Mount settles past working on the default fixture, so hold the run open: the orchestration
+    // mock below never resolves, leaving the island in its working phase while the assertions run.
     h.startResult = new Promise(() => {}) as unknown as Record<string, unknown>;
     view.unmount();
     view = mount(<StartBatch locale="en" />);
     await view.settle();
 
-    // The normal-flow working state is the validation skeleton: a busy
-    // container whose visual blocks are hidden from assistive technology, with
-    // no "Preparing your sentences" card text anywhere in the flow.
-    expect(view.one('[data-skeleton="validation"]')?.getAttribute("aria-busy")).toBe("true");
-    expect(view.container.textContent ?? "").not.toContain(t("validateStart.working"));
-    expect(view.container.textContent ?? "").not.toContain(t("validateStart.working.ariaLabel"));
+    // A status region with the preparing heading and a decorative spinner; no skeleton.
+    const status = view.one('[role="status"]');
+    expect(status.textContent).toContain(t("validateStart.working"));
+    expect(status.querySelector(".sd-spin")?.getAttribute("aria-hidden")).toBe("true");
+    expect(view.all('[data-skeleton="validation"]')).toHaveLength(0);
+    expect(view.all("h1")).toHaveLength(0);
     h.startResult = freshResult();
   });
 });
@@ -561,12 +560,12 @@ describe("AO-13 — the shell heading remains mounted without subtitle geometry 
     const headingBefore = composed.one("h1");
     expect(headingBefore?.textContent).toContain(t("validate.meta.title"));
     expect(composed.all("main > p")).toHaveLength(0);
-    expect(composed.one('[data-skeleton="validation"]')).toBeTruthy();
+    expect(composed.one('[role="status"]')).toBeTruthy();
 
     await composed.settle();
     view = composed;
 
-    expect(composed.all('[data-skeleton="validation"]')).toHaveLength(0);
+    expect(composed.all('[role="status"]')).toHaveLength(0);
     expect(composed.one('[data-runner="session"]')).toBeTruthy();
     expect(composed.one("h1")).toBe(headingBefore);
     expect(composed.all("main > p")).toHaveLength(0);

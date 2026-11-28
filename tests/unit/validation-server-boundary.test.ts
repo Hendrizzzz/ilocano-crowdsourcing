@@ -2,19 +2,17 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { answerOptionClasses } from "@/components/validation/answer-option-styles";
+import { ratingCardClasses } from "@/components/validation/rating-card-styles";
 
 /**
  * The validation-skeleton server boundary — regression guard for the
  * production crash with digest `4202103721`:
- * `Attempted to call answerOptionClasses() from the server but
- * answerOptionClasses is on the client`.
+ * `Attempted to call a helper from the server but it is on the client`.
  *
  * `ValidationSkeleton` renders from server-side route boundaries
  * (`src/app/validate/[batchId]/loading.tsx`), so it must never call a
- * function imported from a `"use client"` module. The single authoritative
- * helper lives in the server-safe `answer-option-styles.ts`, used by both the
- * real `AnswerGroup` options and the skeleton placeholders.
+ * function imported from a `"use client"` module. The shared card helper
+ * lives in the server-safe `rating-card-styles.ts`, used by the real `RatingCards`.
  *
  * WHAT THIS PROVES AND WHAT IT DOES NOT
  * These are source-text scans plus one same-process value check. They fire
@@ -57,9 +55,9 @@ function resolveSrcModule(specifier: string): string | null {
   return null;
 }
 
-const STYLES = readSrc("components", "validation", "answer-option-styles.ts");
+const STYLES = readSrc("components", "validation", "rating-card-styles.ts");
 const SKELETON = readSrc("components", "validation", "validation-skeleton.tsx");
-const ANSWER_OPTION = readSrc("components", "validation", "answer-option.tsx");
+const ANSWER_OPTION = readSrc("components", "validation", "rating-cards.tsx");
 const LOADING = readSrc("app", "validate", "[batchId]", "loading.tsx");
 const SHELL = readSrc("components", "validation", "validation-page-shell.tsx");
 
@@ -68,8 +66,9 @@ describe("the shared option-geometry module is server-safe", () => {
     expect(hasClientDirective(STYLES)).toBe(false);
   });
 
-  it("imports nothing client-only: every import resolves to the pure classnames helper", () => {
-    expect(importSpecifiers(STYLES)).toEqual(["@/lib/styles/cn"]);
+  it("imports nothing client-only: only a type from the schema module", () => {
+    expect(importSpecifiers(STYLES)).toEqual(["@/schemas/validation"]);
+    expect(STYLES).toMatch(/import type \{ Evaluation \}/);
   });
 });
 
@@ -78,9 +77,9 @@ describe("the skeleton never reaches across the server/client boundary", () => {
     expect(hasClientDirective(SKELETON)).toBe(false);
   });
 
-  it("imports the geometry helper from the shared server-safe module", () => {
-    expect(SKELETON).toContain("@/components/validation/answer-option-styles");
-    expect(SKELETON).toContain("answerOptionClasses");
+  it("imports only server-safe modules (progress count and skeleton line widths)", () => {
+    expect(SKELETON).toContain("@/components/ui/progress");
+    expect(SKELETON).toContain("@/lib/validation/sentence-skeleton");
   });
 
   it("imports no value from any client module", () => {
@@ -92,17 +91,19 @@ describe("the skeleton never reaches across the server/client boundary", () => {
   });
 });
 
-describe("the real options still use the same shared helper", () => {
+describe("the real cards still use the same shared helper", () => {
   it("imports the helper from the shared module instead of defining its own", () => {
-    expect(ANSWER_OPTION).toContain("./answer-option-styles");
-    expect(ANSWER_OPTION).not.toMatch(/function answerOptionClasses/);
-    expect(ANSWER_OPTION).not.toMatch(/export (function|const) answerOptionClasses/);
+    expect(ANSWER_OPTION).toContain("./rating-card-styles");
+    expect(ANSWER_OPTION).not.toMatch(/function ratingCardClasses/);
+    expect(ANSWER_OPTION).not.toMatch(/export (function|const) ratingCardClasses/);
   });
 
-  it("the shared helper still produces the unselected geometry the contract pins", () => {
-    const unselected = answerOptionClasses({ selected: false });
-    expect(unselected).toContain("border-2");
-    expect(unselected).not.toBe(answerOptionClasses({ selected: true }));
+  it("the shared helper still produces one structure that differs only by tone and selection", () => {
+    expect(ratingCardClasses("ok", false)).toBe("sd-opt ok");
+    expect(ratingCardClasses("ok", true)).toBe("sd-opt ok on");
+    expect(ratingCardClasses("bad", false).replace("bad", "ok")).toBe(
+      ratingCardClasses("ok", false),
+    );
   });
 });
 

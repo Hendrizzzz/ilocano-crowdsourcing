@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { AnswerGroup } from "@/components/validation/answer-option";
+import { RatingCards } from "@/components/validation/rating-cards";
 
 /**
  * Accessibility contracts, asserted against real rendered markup.
@@ -25,9 +27,11 @@ describe("Button", () => {
     expect(html).toContain('aria-disabled="true"');
   });
 
-  it("carries a focus-visible ring so the focus state is not colour-only", () => {
-    const html = renderToStaticMarkup(<Button>Save</Button>);
-    expect(html).toContain("focus-visible:outline-[3px]");
+  it("gets the global focus-visible ring, so the focus state is not colour-only", () => {
+    // The ring is one rule in the base layer, not a per-component utility, so every control gets it.
+    const css = readFileSync(join(process.cwd(), "src/styles/globals.css"), "utf8");
+    expect(css).toMatch(/:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--color-focus\)/);
+    expect(renderToStaticMarkup(<Button>Save</Button>)).toContain("<button");
   });
 });
 
@@ -72,18 +76,18 @@ describe("Field", () => {
   });
 });
 
-describe("AnswerGroup", () => {
+describe("RatingCards", () => {
   const options = [
     { value: "correct_natural", label: "Correct and natural" },
     { value: "correct_unnatural", label: "Correct but sounds unnatural" },
     { value: "incorrect", label: "Incorrect" },
     { value: "cannot_evaluate", label: "Cannot confidently evaluate" },
-  ];
+  ] as const;
 
-  function renderGroup(value: string | null): string {
+  function renderGroup(value: (typeof options)[number]["value"] | null): string {
     return renderToStaticMarkup(
-      <AnswerGroup
-        legend="Does the Ilocano sentence correctly express the intended information?"
+      <RatingCards
+        legend="Rate this sentence"
         options={options}
         value={value}
         onChange={() => {}}
@@ -91,32 +95,29 @@ describe("AnswerGroup", () => {
     );
   }
 
-  it("exposes a labelled radiogroup containing four radios", () => {
+  it("exposes a labelled fieldset containing four real buttons", () => {
     const html = renderGroup(null);
-    expect(html).toContain('role="radiogroup"');
-    expect((html.match(/role="radio"/g) ?? []).length).toBe(4);
+    expect(html).toContain("<fieldset");
+    expect(html).toContain("<legend");
+    expect((html.match(/<button/g) ?? []).length).toBe(4);
+    expect((html.match(/type="button"/g) ?? []).length).toBe(4);
   });
 
-  it("marks exactly the selected option as checked", () => {
+  it("marks exactly the selected card pressed", () => {
     const html = renderGroup("incorrect");
-    const checked = html.match(/aria-checked="true"/g) ?? [];
-    expect(checked.length).toBe(1);
-    expect(html).toContain('aria-checked="true"');
+    expect((html.match(/aria-pressed="true"/g) ?? []).length).toBe(1);
+    expect((html.match(/aria-pressed="false"/g) ?? []).length).toBe(3);
   });
 
-  it("marks nothing checked before a selection is made", () => {
-    const html = renderGroup(null);
-    expect(html).not.toContain('aria-checked="true"');
+  it("marks nothing pressed before a selection is made", () => {
+    expect(renderGroup(null)).not.toContain('aria-pressed="true"');
   });
 
-  it("uses roving tabindex so only one option is in the tab order", () => {
-    const html = renderGroup(null);
-    expect((html.match(/tabindex="0"/g) ?? []).length).toBe(1);
-    expect((html.match(/tabindex="-1"/g) ?? []).length).toBe(3);
+  it("keeps every card in the tab order, because they are plain buttons", () => {
+    expect(renderGroup(null)).not.toContain("tabindex");
   });
 
   it("announces the question as the group's accessible name", () => {
-    const html = renderGroup(null);
-    expect(html).toContain("Does the Ilocano sentence correctly express the intended information?");
+    expect(renderGroup(null)).toContain("Rate this sentence");
   });
 });

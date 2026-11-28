@@ -337,7 +337,8 @@ describe("every site that builds a batch address goes through the one definition
     // the session runner, which builds three addresses through the same contract: the in-place
     // advance's address-bar record, the fallback/finish navigation, and the way back to a
     // refused entry. Same module, same rule — one more file in the enumeration, not a new
-    // pattern.
+    // pattern. The failed-save notice adds a fourth: its "Back to that sentence" control, which
+    // the night redesign moved from the error panel into the form's inline alert.
     const byFile = new Map<string, number>();
     for (const site of producers()) {
       byFile.set(site.file, (byFile.get(site.file) ?? 0) + 1);
@@ -345,7 +346,7 @@ describe("every site that builds a batch address goes through the one definition
 
     expect([...byFile.entries()].sort()).toEqual([
       ["src/app/validate/[batchId]/finished-batch.tsx", 1],
-      ["src/app/validate/[batchId]/validation-session.tsx", 3],
+      ["src/app/validate/[batchId]/validation-session.tsx", 4],
       ["src/app/validate/start-batch.tsx", 2],
     ]);
   });

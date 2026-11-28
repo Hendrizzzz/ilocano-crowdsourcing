@@ -75,10 +75,12 @@ describe("judgment-only entry form", () => {
       /supabase|postgrest|validations|batch_entries|23505|constraint|SQLSTATE|undefined|\[object/i,
     );
   });
-  it("states that failed answers were not saved", () => {
-    for (const reason of ["invalid", "not_configured", "persistence"] as const) {
+  it("states what happened to a failed answer", () => {
+    for (const reason of ["invalid", "not_configured"] as const) {
       expect(failureMessageFor(reason, t)).toMatch(/nothing was saved/i);
     }
+    // A transport failure keeps the payload in the save queue, and the screen says so.
+    expect(failureMessageFor("persistence", t)).toMatch(/answers are kept/i);
   });
   it("does not promise retry can reopen an unconfigured study", () => {
     expect(failureMessageFor("not_configured", t)).not.toMatch(/try again/i);

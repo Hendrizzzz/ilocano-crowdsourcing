@@ -1,6 +1,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { QUICK_RATING_DELAY_MS } from "@/app/validate/[batchId]/validation-form";
 import {
   ENTRY_TRANSITION_MS,
   ValidationSessionRunner,
@@ -145,15 +146,19 @@ async function advanceTransition(ms: number): Promise<void> {
 }
 
 async function answerFully(): Promise<void> {
-  const group = view.all('[role="radiogroup"]')[0] as HTMLElement;
-  const buttons = Array.from(group.querySelectorAll('button[role="radio"]'));
+  const buttons = view.all(".sd-opts button");
   await view.pressAndSettle(buttons[0]!);
 }
 
+/** A quick rating saves by itself after its short delay; one that needs Next is submitted. */
 async function submitCurrent(): Promise<void> {
-  await view.submitFormAndSettle(view.one("form"));
-  const skip = view.all("button").find((button) => button.textContent === "Skip translation");
-  if (skip) await view.pressAndSettle(skip);
+  if (view.all('button[type="submit"]').length > 0) {
+    await view.submitFormAndSettle(view.one("form"));
+    return;
+  }
+  await act(async () => {
+    vi.advanceTimersByTime(QUICK_RATING_DELAY_MS + 10);
+  });
 }
 
 function instructionVisible(id: string): boolean {
@@ -267,10 +272,10 @@ describe("T-3/T-4/T-5 — the interval answers only to its own clock", () => {
     await advanceTransition(1);
     expect(skeletonVisible()).toBe(false);
     expect(instructionVisible("OD_0002")).toBe(true);
-    // Revealed entry is immediately interactive: the submit control is enabled.
-    const submit = view.one('button[type="submit"]') as HTMLButtonElement;
-    expect(submit.disabled).toBe(false);
-    expect(submit.textContent).toBe("Continue");
+    // Revealed entry is immediately interactive: every rating card is enabled.
+    const cards = view.all(".sd-opts button") as HTMLButtonElement[];
+    expect(cards).toHaveLength(4);
+    expect(cards.every((card) => !card.disabled)).toBe(true);
   });
 
   it("an early save confirmation does not shorten the interval", async () => {
@@ -411,11 +416,12 @@ describe("T-9 — protection survives the transition render", () => {
     await answerFully();
     // Two submits in ONE task against the live form: the second meets the
     // closed latch, not a detached node, so one enqueue is the latch working.
-    await view.submitFormAndSettle(view.one("form"));
-    const skip = view.all("button").find((button) => button.textContent === "Skip translation")!;
+    // Open the translation boxes so the rating waits for Next, then submit twice in ONE task.
+    await view.pressAndSettle(view.one(".sd-tgl"));
+    const form = view.one("form");
     await act(async () => {
-      skip.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
-      skip.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
     });
 
     expect(h.saves).toHaveLength(1);
@@ -441,7 +447,7 @@ describe("T-10 — the final entry creates no further interval", () => {
     await submitCurrent();
     await view.settle();
 
-    expect(view.container.textContent).toContain("This batch is finished");
+    expect(view.container.textContent).toContain("Thank you.");
     expect(vi.getTimerCount()).toBe(0);
   });
 });
