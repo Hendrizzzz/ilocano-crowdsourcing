@@ -1,6 +1,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QUICK_RATING_DELAY_MS, ValidationForm } from "@/app/validate/[batchId]/validation-form";
+import { ENTRY_INPUT_GUARD_MS } from "@/lib/validation/entry-advance";
 import { EVALUATION_CHOICES, type ValidationResponseInput } from "@/schemas/validation";
 import { mount, type Mounted } from "./support/dom-harness";
 
@@ -265,5 +266,95 @@ describe("night judgment form", () => {
     await choose(0);
     await waitQuick();
     expect(payloads).toHaveLength(1);
+  });
+});
+
+/** A mouse click carrying an explicit event timestamp, like a tap the browser stamped itself. */
+function clickAt(target: Element, timeStamp: number) {
+  const event = new window.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 });
+  Object.defineProperty(event, "timeStamp", { value: timeStamp });
+  view.dispatch(target, event);
+}
+
+describe("the invisible input guard", () => {
+  function guarded() {
+    view.rerender(
+      <ValidationForm
+        locale="en"
+        datasetEntryId="D_1"
+        onValidSubmit={(payload) => payloads.push(payload)}
+        inputGuard
+      />,
+    );
+  }
+
+  it("ignores everything before the entry has been painted", async () => {
+    guarded();
+    // No animation frame has run yet, so nothing is painted: even a late stamp is swallowed.
+    clickAt(cards()[0]!, performance.now() + 10_000);
+    await view.settle();
+    expect(cards().every((c) => c.getAttribute("aria-pressed") === "false")).toBe(true);
+  });
+
+  it("swallows a tap stamped inside the window, accepts one after it, and shows no cue", async () => {
+    guarded();
+    await act(async () => {
+      vi.advanceTimersByTime(50); // two frames
+    });
+    const painted = performance.now();
+    clickAt(cards()[0]!, painted - 5); // aimed at the previous screen
+    clickAt(cards()[0]!, painted + 100);
+    await view.settle();
+    expect(cards()[0]!.getAttribute("aria-pressed")).toBe("false");
+    // Invisible: no disabled state and no aria-disabled on any card.
+    for (const card of cards()) {
+      expect(card.disabled).toBe(false);
+      expect(card.hasAttribute("aria-disabled")).toBe(false);
+    }
+    // (The exact boundary is pinned in entry-advance.test.ts; the frame clock here is coarse.)
+    clickAt(cards()[0]!, painted + ENTRY_INPUT_GUARD_MS + 100);
+    await view.settle();
+    expect(cards()[0]!.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("measures the event's own stamp, so a late-delivered genuine tap still counts", async () => {
+    guarded();
+    await act(async () => {
+      vi.advanceTimersByTime(50);
+    });
+    const painted = performance.now();
+    // The phone was busy for two seconds before delivering a tap that happened at +600 ms.
+    await act(async () => {
+      vi.advanceTimersByTime(2000);
+    });
+    clickAt(cards()[1]!, painted + 600);
+    await view.settle();
+    expect(cards()[1]!.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("applies no guard at all when the runner did not ask for one", async () => {
+    await choose(0);
+    expect(cards()[0]!.getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+describe("keyboard and assistive-technology activation (WCAG 3.2.2)", () => {
+  it("selects without saving and shows a visible Next, which saves", async () => {
+    view.pressKeyboard(cards()[0]!);
+    await view.settle();
+    await waitQuick();
+    await waitQuick();
+    expect(payloads).toEqual([]);
+    expect(cards()[0]!.getAttribute("aria-pressed")).toBe("true");
+    expect(button("Next")).toBeTruthy();
+    await view.submitFormAndSettle(form());
+    expect(payloads).toEqual([{ evaluation: "correct_natural" }]);
+  });
+
+  it("returns to auto-advance when the same entry is then chosen with a pointer", async () => {
+    view.pressKeyboard(cards()[0]!);
+    await choose(3);
+    await waitQuick();
+    expect(payloads).toEqual([{ evaluation: "cannot_evaluate" }]);
   });
 });

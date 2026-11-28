@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { QUICK_RATING_DELAY_MS } from "@/app/validate/[batchId]/validation-form";
 import {
-  ENTRY_TRANSITION_MS,
+  ENTRY_INPUT_GUARD_MS,
   ValidationSessionRunner,
 } from "@/app/validate/[batchId]/validation-session";
 import type { RequestNextEntryResult } from "@/lib/validation/next-entry-actions-core";
@@ -180,14 +180,14 @@ async function submitCurrent(): Promise<void> {
 /**
  * Waits out the entry transition in real time.
  *
- * Follow-up entries reveal after `ENTRY_TRANSITION_MS`; a test that answers
+ * Follow-up entries are revealed at once but ignore taps for `ENTRY_INPUT_GUARD_MS`; a test that answers
  * a second entry must let that interval elapse first, or the press meets a
  * skeleton with no form and records nothing. The small margin covers harness
  * overhead.
  */
 async function waitTransition(): Promise<void> {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ENTRY_TRANSITION_MS + 200));
+    await new Promise((resolve) => setTimeout(resolve, ENTRY_INPUT_GUARD_MS + 150));
   });
   await view.settle();
 }
@@ -273,7 +273,7 @@ describe("S-1 — mounting prefetches exactly the next position", () => {
     await submitCurrent();
 
     // The submit starts the transition skeleton; the reveal fires the next prefetch.
-    expect(skeletonVisible()).toBe(true);
+    expect(skeletonVisible()).toBe(false);
     await waitTransition();
     // The advance consumed the position-1 prefetch; exactly one position-2 prefetch follows.
     expect(
@@ -298,8 +298,8 @@ describe("S-2 — the prefetched sentence is never exposed before its turn", () 
   });
 });
 
-describe("S-3/S-4 — skeleton transition with a save still open", () => {
-  it("shows the skeleton at once, then the next entry, with no running save commentary", async () => {
+describe("S-3/S-4 — the reveal with a save still open", () => {
+  it("reveals the next entry at once, with no skeleton and no running save commentary", async () => {
     // The routine Saving…/Saved indicator was removed by owner decision: the skeleton is
     // the feedback, and a validator answering steadily reads no commentary on background work.
     // What this still proves is the behavior underneath — the save starts at submit, exactly
@@ -315,10 +315,10 @@ describe("S-3/S-4 — skeleton transition with a save still open", () => {
     await answerFully()(0);
     await submitCurrent();
 
-    // Skeleton WITHOUT awaiting the write: neither sentence, save still open, no status text.
-    expect(skeletonVisible()).toBe(true);
+    // Revealed WITHOUT awaiting the write: the new sentence, save still open, no status text.
+    expect(skeletonVisible()).toBe(false);
     expect(instructionVisible("OD_0001")).toBe(false);
-    expect(instructionVisible("OD_0002")).toBe(false);
+    expect(instructionVisible("OD_0002")).toBe(true);
     expect(view.container.textContent).not.toMatch(/Saving…/);
     expect(view.container.textContent).not.toMatch(/Saved/);
     // Exactly one save, for the answered entry — the transition sent nothing itself.
@@ -373,7 +373,7 @@ describe("S-3/S-4 — skeleton transition with a save still open", () => {
     await answerFully()(0);
     await submitCurrent();
 
-    expect(skeletonVisible()).toBe(true);
+    expect(skeletonVisible()).toBe(false);
     await waitTransition();
     expect(instructionVisible("OD_0002")).toBe(true);
     // No status text either way: already_recorded confirms silently like a fresh record.
@@ -422,7 +422,7 @@ describe("S-7/S-8 — failure, retry, and refusal", () => {
 
     await answerFully()(0);
     await submitCurrent();
-    expect(skeletonVisible()).toBe(true);
+    expect(skeletonVisible()).toBe(false);
     await waitTransition();
     expect(instructionVisible("OD_0002")).toBe(true);
 
@@ -492,7 +492,7 @@ describe("S-7/S-8 — failure, retry, and refusal", () => {
 
     await answerFully()(0);
     await submitCurrent();
-    expect(skeletonVisible()).toBe(true);
+    expect(skeletonVisible()).toBe(false);
     await waitTransition();
     expect(instructionVisible("OD_0002")).toBe(true);
 
@@ -528,7 +528,7 @@ describe("S-15 — a submit held by a parked failure resumes after retry", () =>
     // Answer entry 1 and show the transition skeleton while its save is still open.
     await answerFully()(0);
     await submitCurrent();
-    expect(skeletonVisible()).toBe(true);
+    expect(skeletonVisible()).toBe(false);
     await waitTransition();
     expect(instructionVisible("OD_0002")).toBe(true);
 
@@ -566,7 +566,7 @@ describe("S-15 — a submit held by a parked failure resumes after retry", () =>
     await view.settle(() => {
       second.resolve(recordedFor("OD_0002"));
     });
-    expect(skeletonVisible()).toBe(true);
+    expect(skeletonVisible()).toBe(false);
     await waitTransition();
     expect(instructionVisible("OD_0003")).toBe(true);
     expect(h.saves).toHaveLength(5);
@@ -593,7 +593,7 @@ describe("S-9 — worker occupancy never holds advancement", () => {
 
     await answerFully()(0);
     await submitCurrent();
-    expect(skeletonVisible()).toBe(true);
+    expect(skeletonVisible()).toBe(false);
     await waitTransition();
     expect(instructionVisible("OD_0002")).toBe(true);
 
@@ -601,7 +601,7 @@ describe("S-9 — worker occupancy never holds advancement", () => {
     await answerFully()(0);
     await submitCurrent();
     // Still advancing with two saves open: skeleton first, then the entry.
-    expect(skeletonVisible()).toBe(true);
+    expect(skeletonVisible()).toBe(false);
     await waitTransition();
     expect(instructionVisible("OD_0003")).toBe(true);
     expect(view.container.textContent).not.toMatch(/Saving your recent responses/);
@@ -670,7 +670,7 @@ describe("S-11 — no usable prefetch falls back to confirm-then-navigate", () =
     await submitCurrent();
 
     // Generic skeleton while the fallback confirms, then navigation.
-    expect(skeletonVisible()).toBe(true);
+    expect(skeletonVisible()).toBe(false);
     expect(h.saves).toHaveLength(1);
     await waitTransition();
     expect(h.pushes).toHaveLength(1);
@@ -696,7 +696,7 @@ describe("S-12 — double submit sends once", () => {
     });
 
     expect(h.saves).toHaveLength(1);
-    expect(skeletonVisible()).toBe(true);
+    expect(skeletonVisible()).toBe(false);
     await waitTransition();
     expect(instructionVisible("OD_0002")).toBe(true);
   });

@@ -3,10 +3,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { BatchProgress } from "@/components/ui/progress";
+import type { CardActivation } from "@/components/validation/rating-cards";
 import { RatingCards } from "@/components/validation/rating-cards";
 import { isCorrectionRequired } from "@/lib/domain/validation-response";
 import type { InterfaceLocale } from "@/lib/domain/locale";
 import { EVALUATION_LABEL_KEYS, translatorFor } from "@/lib/i18n/copy";
+import {
+  activationAutoAdvances,
+  ENTRY_CONFIRM_MS,
+  inputGuardBlocks,
+} from "@/lib/validation/entry-advance";
 import { checkEntryForm } from "@/lib/validation/entry-form-flow";
 import {
   EVALUATION_CHOICES,
@@ -24,6 +30,12 @@ export interface ValidationFormProps {
   /** The sentence being judged, rendered at the top of the scrolling body. */
   readonly sentence?: ReactNode;
   /**
+   * Ignore taps and Next presses made less than `ENTRY_INPUT_GUARD_MS` after this entry was
+   * painted. Set by the session runner for entries it reveals after an advance, so a double-tap
+   * aimed at the previous sentence cannot answer this one. Invisible: no disabled state.
+   */
+  readonly inputGuard?: boolean;
+  /**
    * A save that did not go through. `retrying` is a quiet notice (answering is never blocked);
    * `failed` shows the alert with "Try again" and a way back to the unsaved sentence. The
    * participant's answers are kept either way: the save queue holds the payloads.
@@ -39,12 +51,12 @@ export interface ValidationFormProps {
 }
 
 /**
- * How long a quick rating waits before it is saved and the next sentence appears. Long enough to
- * see the pressed state and to change one's mind; pressing another card or opening the
+ * How long a quick rating waits before it is saved and the next sentence appears (the shared
+ * `ENTRY_CONFIRM_MS`). Long enough to see the pressed state and to change one's mind; pressing another card or opening the
  * translation boxes inside this window cancels the save. PRESENTATION ONLY: it never gates
  * persistence.
  */
-export const QUICK_RATING_DELAY_MS = 420;
+export const QUICK_RATING_DELAY_MS = ENTRY_CONFIRM_MS;
 
 /**
  * Interface text for the optional research-translation boxes. Kept beside the form, as it was
@@ -78,6 +90,7 @@ export function ValidationForm({
   onValidSubmit,
   progress,
   sentence,
+  inputGuard = false,
   saveNotice,
 }: ValidationFormProps) {
   const t = translatorFor(locale);
@@ -86,6 +99,7 @@ export function ValidationForm({
   const [translationOpen, setTranslationOpen] = useState(false);
   const [english, setEnglish] = useState("");
   const [filipino, setFilipino] = useState("");
+  const [keyboardActivated, setKeyboardActivated] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, string>>>({});
   const submittedEntryId = useRef<string | null>(null);
   const [entryId, setEntryId] = useState(datasetEntryId);
@@ -96,14 +110,39 @@ export function ValidationForm({
     setTranslationOpen(false);
     setEnglish("");
     setFilipino("");
+    setKeyboardActivated(false);
     setFieldErrors({});
   }
 
   const needsCorrection = evaluation !== null && isCorrectionRequired(evaluation);
   const canTranslate = evaluation !== "cannot_evaluate";
   const nextDisabled = needsCorrection && correction.trim().length === 0;
-  const showNext = needsCorrection || (translationOpen && evaluation !== null);
-  const quick = evaluation !== null && !needsCorrection && !translationOpen;
+  // Keyboard and assistive-technology activation never auto-advances (WCAG 3.2.2): a visible
+  // Next confirms instead.
+  const showNext =
+    needsCorrection || (evaluation !== null && (translationOpen || keyboardActivated));
+  const quick = evaluation !== null && !needsCorrection && !translationOpen && !keyboardActivated;
+
+  // When this entry was painted, on the clock event timestamps use. `null` until then.
+  const paintedAt = useRef<number | null>(null);
+  useEffect(() => {
+    paintedAt.current = null;
+    if (!inputGuard) return;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        paintedAt.current = performance.now();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [datasetEntryId, inputGuard]);
+
+  function guarded(timeStamp: number): boolean {
+    return inputGuard && inputGuardBlocks(timeStamp, paintedAt.current);
+  }
 
   // The timer fires `commit` as it is at that moment; it is keyed on what starts or stops it.
   const commitRef = useRef<() => void>(() => {});
@@ -143,8 +182,10 @@ export function ValidationForm({
     onValidSubmit(parsed.data);
   }
 
-  function choose(next: Evaluation): void {
+  function choose(next: Evaluation, activation: CardActivation): void {
     if (submittedEntryId.current === datasetEntryId) return;
+    if (guarded(activation.timeStamp)) return;
+    setKeyboardActivated(!activationAutoAdvances(activation));
     setEvaluation(next);
     // A correction belongs to the two ratings that require one; it never follows a changed rating.
     if (!isCorrectionRequired(next)) setCorrection("");
@@ -160,7 +201,7 @@ export function ValidationForm({
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (nextDisabled) return;
+        if (nextDisabled || guarded(event.timeStamp)) return;
         commit();
       }}
     >

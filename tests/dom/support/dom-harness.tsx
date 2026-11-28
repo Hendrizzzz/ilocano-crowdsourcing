@@ -45,6 +45,8 @@ export interface Mounted {
    * transition open, and `pressAndSettle` would await a promise that never resolves.
    */
   press(target: Element): void;
+  /** A keyboard or assistive-technology activation: a click whose `detail` is 0. */
+  pressKeyboard(target: Element): void;
   /**
    * Dispatches `count` clicks inside **ONE** synchronous `act`.
    *
@@ -151,7 +153,16 @@ export function mount(element: ReactElement): Mounted {
     },
     press(target: Element): void {
       act(() => {
-        target.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+        target.dispatchEvent(
+          new window.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+        );
+      });
+    },
+    pressKeyboard(target: Element): void {
+      act(() => {
+        target.dispatchEvent(
+          new window.MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }),
+        );
       });
     },
     pressMany(target: Element, count: number): void {
@@ -165,7 +176,9 @@ export function mount(element: ReactElement): Mounted {
       }
       act(() => {
         for (let i = 0; i < count; i += 1) {
-          target.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+          target.dispatchEvent(
+            new window.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+          );
         }
       });
     },
@@ -176,7 +189,9 @@ export function mount(element: ReactElement): Mounted {
     },
     async pressAndSettle(target: Element): Promise<void> {
       await act(async () => {
-        target.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+        target.dispatchEvent(
+          new window.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+        );
       });
     },
     submitForm(form: HTMLFormElement): void {

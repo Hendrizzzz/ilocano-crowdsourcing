@@ -13,7 +13,6 @@ import { translatorFor } from "@/lib/i18n/copy";
 import { requestNextEntryAction } from "@/lib/validation/next-entry-actions";
 import { batchRouteHref } from "@/lib/validation/batch-route";
 import { failureMessageFor } from "@/lib/validation/entry-form-flow";
-import { sentenceLengthForEntry } from "@/lib/validation/sentence-skeleton";
 import type { SubmitValidationResult } from "@/lib/validation/validation-actions-core";
 import { verifyBatchResponsesAction } from "@/lib/validation/verify-batch-actions";
 import {
@@ -22,6 +21,12 @@ import {
   type SaveQueue,
   type SaveQueueSnapshot,
 } from "@/lib/validation/save-queue";
+import {
+  NEXT_ENTRY_FAILURE_MS,
+  NEXT_ENTRY_GRACE_MS,
+  waitTimerIsCurrent,
+  type NextEntryWaitPhase,
+} from "@/lib/validation/entry-advance";
 import { postOpsBeacon } from "@/lib/validation/ops-beacon-client";
 import { readStoredValidatorId } from "@/lib/validators/browser-identity";
 import type { ValidationResponseInput } from "@/schemas/validation";
@@ -44,16 +49,25 @@ import { ValidationForm, type ValidationFormProps } from "./validation-form";
  * ============================================================================
  * The form validates locally and hands a payload up. The runner enqueues it —
  * the queue starts a same-origin POST immediately, up to `MAX_ACTIVE_SAVES` in
- * flight with the rest waiting FIFO — and shows the layout-matched transition
- * skeleton for `ENTRY_TRANSITION_MS`. Only when that presentational interval
- * elapses is the already-resolved next entry revealed, immediately
- * interactive. Advancement never waits on worker occupancy: a slow or
- * retrying save continues its own lifecycle while the session moves on. The
- * response is marked saved only when the server confirms it; until then the
- * complete payload sits in the queue, retried with bounded backoff, never
- * reported as saved, never dropped. The next entry's real sentence and form
- * are never rendered during the interval — the skeleton is the transition
- * state, so no control is ever presented disabled by a timer.
+ * flight with the rest waiting FIFO — and then reveals the next entry at once
+ * when it was prefetched, with the design's cross-fade and rise. There is no
+ * standing skeleton in that normal case: the change is made perceivable instead
+ * (a quick rating stays selected for `ENTRY_CONFIRM_MS` before it is saved, the
+ * photograph cross-fades, the progress segment advances) and a tap aimed at the
+ * previous sentence is ignored for `ENTRY_INPUT_GUARD_MS` after the new one is
+ * painted, measured on the event's own timestamp. Advancement never waits on
+ * worker occupancy: a slow or retrying save continues its own lifecycle while
+ * the session moves on. The response is marked saved only when the server
+ * confirms it; until then the complete payload sits in the queue, retried with
+ * bounded backoff, never reported as saved, never dropped.
+ *
+ * If the prefetch has not resolved after `NEXT_ENTRY_GRACE_MS` the layout-matched
+ * skeleton shows until it does; a genuine wait longer than `NEXT_ENTRY_FAILURE_MS`
+ * becomes the failure card with Retry (a failed request never leaves a standing
+ * skeleton). All of these numbers are presentation only: none of them gates,
+ * delays or observes persistence, each wait owns its own timers (a stale timer
+ * cannot affect a newer entry; unmount cancels), and the timings live in
+ * `@/lib/validation/entry-advance`.
  *
  * The runner never decides WHAT comes next. The prefetch response names the
  * entry, the position, and the figures; this component renders exactly those.
@@ -112,37 +126,20 @@ interface PrefetchedEntry extends PresentedEntry {
 
 type RunnerPhase = "answering" | "finishing";
 
-/**
- * How long the transition skeleton shows before the next entry is revealed.
- *
- * PRESENTATION ONLY. This number never gates, delays, or observes persistence:
- * the previous entry's save started at submit time, and a save confirming early
- * does not shorten the interval while a save confirming late does not extend it.
- * Exported so tests assert against the shipped value rather than a retyped copy.
- */
-export const ENTRY_TRANSITION_MS = 1500;
+export {
+  ENTRY_CONFIRM_MS,
+  ENTRY_INPUT_GUARD_MS,
+  NEXT_ENTRY_FAILURE_MS,
+  NEXT_ENTRY_GRACE_MS,
+} from "@/lib/validation/entry-advance";
 
-export interface PendingTransition {
+/**
+ * A wait for a next entry that was not resolved when the answer was submitted. `grace` shows
+ * nothing new, `skeleton` shows the layout-matched skeleton, `failed` shows the failure card.
+ */
+interface NextEntryWait {
   readonly id: number;
-  readonly next: PresentedEntry | null;
-  readonly expired: boolean;
-}
-
-/**
- * Whether a firing transition timer still owns the transition on screen.
- *
- * The timer effect is keyed on the transition id and cleaned up on every key
- * change, so a stale fire cannot normally happen — but "cannot normally
- * happen" is not an enforcement. This predicate IS: expiry applies only when
- * the live transition still carries the timer's id, so a timer from an older
- * transition can never expire (and thereby reveal) a newer one. Exported so
- * the stale-timer scenario has a named unit test rather than review prose.
- */
-export function transitionTimerIsCurrent(
-  current: PendingTransition | null,
-  timerKey: number | null,
-): current is PendingTransition {
-  return current !== null && timerKey !== null && current.id === timerKey;
+  readonly phase: NextEntryWaitPhase;
 }
 
 type CheckpointState =
@@ -273,56 +270,51 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
   const [phase, setPhase] = useState<RunnerPhase>("answering");
   const [snapshot, setSnapshot] = useState<SaveQueueSnapshot>(emptySnapshot);
   const [checkpoint, setCheckpoint] = useState<CheckpointState>({ kind: "checking" });
-
-  /**
-   * The entry-to-entry transition: after a submit the runner shows the
-   * layout-matched skeleton for `ENTRY_TRANSITION_MS` and only then reveals
-   * the next entry, immediately interactive. The next entry's real sentence
-   * and form are never rendered during the interval — the skeleton is the
-   * transition state, so no control is ever presented disabled by a timer.
-   *
-   * `next` is the already-resolved entry when the prefetch for this position
-   * arrived before submit, else null (generic skeleton until the prefetch
-   * resolves or the fallback path decides). `expired` flips when the interval
-   * elapses; a separate effect below then reveals, finishes, or falls back.
-   * The timer never consults the queue: expiry cannot see persistence, by
-   * construction rather than by discipline.
-   */
-  const [transition, setTransition] = useState<PendingTransition | null>(null);
-
-  /**
-   * Monotonic transition identity, so a timer from an older transition can
-   * never reveal or expire a newer one. Bare globals, not `window.`-qualified:
-   * in a browser they are the same function, and under test doubles they are
-   * the ones fake timers replace, so the interval stays controllable without
-   * ever sleeping a real 1.5 seconds.
-   */
-  const transitionIdRef = useRef(0);
-
-  /**
-   * The timer key: the transition id while its interval is still running,
-   * null otherwise. Keying the effect on the id alone (not the whole
-   * transition object) means a prefetch resolving mid-transition fills in
-   * `next` without restarting the clock, and a parent update re-renders
-   * without touching it either.
-   */
-  const transitionTimerKey = transition === null || transition.expired ? null : transition.id;
-
+  const [announcement, setAnnouncement] = useState("");
+  const positionAnnouncement = t("validation.progress.label")
+    .replace("{position}", String(view.position))
+    .replace("{total}", String(view.total));
   useEffect(() => {
-    if (transitionTimerKey === null) return;
-    const timer = setTimeout(() => {
-      setTransition((current) =>
-        transitionTimerIsCurrent(current, transitionTimerKey)
-          ? { ...current, expired: true }
+    // Announce the position once the new entry is on screen. Presentation of text only.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- an announcement is a live-region side effect of the entry changing; it has no other source.
+    setAnnouncement(positionAnnouncement);
+  }, [positionAnnouncement]);
+
+  /**
+   * The wait for a next entry that was not prefetched when the answer was submitted. Null in the
+   * normal case. Each wait has its own id and its own timers.
+   */
+  const [wait, setWait] = useState<NextEntryWait | null>(null);
+  const waitIdRef = useRef(0);
+  const waitId = wait === null ? null : wait.id;
+
+  /** True once a prefetch for the entry on screen failed outright, so the fallback may run. */
+  const [prefetchFailed, setPrefetchFailed] = useState(false);
+
+  /** True once an entry has been revealed by an advance: those entries get the input guard. */
+  const [advanced, setAdvanced] = useState(false);
+
+  /**
+   * Grace and failure timers for one wait. Keyed on the wait id and cleaned up with it, so an
+   * older wait's timer can never move a newer one (the predicate is the second line), and an
+   * unmount leaves nothing behind. They read no persistence state, by construction.
+   */
+  useEffect(() => {
+    if (waitId === null) return;
+    const toPhase = (phase: NextEntryWaitPhase) => () => {
+      setWait((current) =>
+        current !== null && waitTimerIsCurrent(current.id, waitId)
+          ? { ...current, phase }
           : current,
       );
-    }, ENTRY_TRANSITION_MS);
-    return () => {
-      clearTimeout(timer);
     };
-    // `locale`, the queue, the prefetch, and the save snapshot are deliberately
-    // not dependencies: nothing outside this transition moves its own clock.
-  }, [transitionTimerKey]);
+    const grace = setTimeout(toPhase("skeleton"), NEXT_ENTRY_GRACE_MS);
+    const failure = setTimeout(toPhase("failed"), NEXT_ENTRY_FAILURE_MS);
+    return () => {
+      clearTimeout(grace);
+      clearTimeout(failure);
+    };
+  }, [waitId]);
 
   /**
    * Every submit this mount has enqueued, including ones that did not advance yet. When a
@@ -380,7 +372,11 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
       activeAttemptId,
     })
       .then((result) => {
-        if (discarded || result.status === "failed") return;
+        if (discarded) return;
+        if (result.status === "failed") {
+          setPrefetchFailed(true);
+          return;
+        }
         if (result.status === "finished" || result.position <= requestedPosition) {
           setPrefetchAtEnd(true);
           return;
@@ -393,7 +389,9 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
           forPosition: requestedPosition,
         });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!discarded) setPrefetchFailed(true);
+      });
     return () => {
       discarded = true;
     };
@@ -458,26 +456,28 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
    */
   useEffect(() => {
     if (phase !== "answering") return;
-    if (transition !== null) return;
+    if (wait !== null) return;
     if (!submittedRef.current.has(view.entry.id)) return;
     if (snapshot.states[view.entry.id]?.kind !== "saved") return;
     advanceOrFlush();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- see the prefetch effect above: advanceOrFlush reads the prefetch and view as they are at the moment the save confirms; subscribing to them would re-fire the held advance on every unrelated prefetch resolution. `transition` is read only as a guard (an advance already in flight needs no second), and its timer owns its own lifecycle below.
-  }, [phase, snapshot, view.entry.id, transition]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- see the prefetch effect above: advanceOrFlush reads the prefetch and view as they are at the moment the save confirms; subscribing to them would re-fire the held advance on every unrelated prefetch resolution. `wait` is read only as a guard (an advance already in flight needs no second), and its timers own their own lifecycle above.
+  }, [phase, snapshot, view.entry.id, wait]);
 
   /** Swap the presented entry in place and record where the address bar says we are. */
   function advanceTo(next: PresentedEntry): void {
-    setTransition(null);
+    setWait(null);
     setView(next);
     setPrefetched(null);
     setPrefetchAtEnd(false);
+    setPrefetchFailed(false);
+    setAdvanced(true);
     window.history.replaceState(null, "", batchRouteHref(initial.batchId, next.position));
   }
 
   /**
    * Wait for every confirmation, then hand the route the decision for a MID-BATCH fallback:
    * the first remaining entry. When a save parked as unsaved along the way, there is no
-   * navigation: the batch is not reported complete and the unsaved panel below is where
+   * navigation: the batch is not reported complete and the inline failure notice is where
    * the response is resolved instead. The final entry never takes this path — it
    * transitions in place to the finished card, so the queue is never unmounted with work
    * still in it.
@@ -488,9 +488,9 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
     await queueRef.current?.drain();
     const after = queueRef.current?.snapshot() ?? emptySnapshot();
     if (after.unsaved.length > 0) {
-      // Staying on the entry with the unsaved panel: the transition skeleton
-      // clears so the participant sees the entry the panel refers to.
-      setTransition(null);
+      // Staying on the entry with the failure notice: any wait clears so the participant sees
+      // the entry the notice refers to.
+      setWait(null);
       return;
     }
     // Consume the held advance so the resume effect does not re-fire it: the view never
@@ -503,70 +503,14 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
   }
 
   /**
-   * The one branch every advance takes. Starting a transition, never revealing
-   * at once: the response is already enqueued, and the skeleton below owns the
-   * visible interval. Instant only at the end of the batch, where the finished
-   * card arrives with no sixth-entry transition; flushed navigation only
-   * whenever no prefetch is usable. Never invents an entry, never skips the
-   * drain on the fallback path.
+   * The one branch every advance takes. The end of the batch finishes in place with no
+   * sixth-entry transition; a prefetched next entry is revealed at once; a prefetch that failed
+   * takes the flushed-navigation fallback; and a prefetch that is merely not here yet starts a
+   * wait whose grace, skeleton and failure phases the timers above own. Never invents an entry,
+   * never skips the drain on the fallback path.
    */
   function advanceOrFlush(): void {
     if (prefetchAtEnd) {
-      startTransition(() => {
-        setCheckpoint({ kind: "checking" });
-        setPhase("finishing");
-      });
-      return;
-    }
-    transitionIdRef.current += 1;
-    if (prefetched !== null && prefetched.forPosition === view.position) {
-      const next = prefetched;
-      const id = transitionIdRef.current;
-      startTransition(() => {
-        setTransition({ id, next, expired: false });
-      });
-      return;
-    }
-    const id = transitionIdRef.current;
-    startTransition(() => {
-      setTransition({ id, next: null, expired: false });
-    });
-  }
-
-  /**
-   * A prefetch resolving mid-transition fills the skeleton's shape in: the
-   * upcoming sentence is known now, so its length shapes the lines and the
-   * expiry below reveals it. Never restarts the clock — the timer is keyed on
-   * the transition id, not on this object — and never renders the sentence
-   * early, only its length.
-   */
-  useEffect(() => {
-    if (transition === null || transition.next !== null) return;
-    if (prefetched === null || prefetched.forPosition !== view.position) return;
-    const filled = prefetched;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing the transition with an external async source (the prefetch resolution): the skeleton's shape fills in when the server answer arrives, which is exactly what effects are for; the timer key is untouched so the clock never restarts.
-    setTransition((current) =>
-      current !== null && current.next === null ? { ...current, next: filled } : current,
-    );
-  }, [transition, prefetched, view.position]);
-
-  /**
-   * The interval elapsed: reveal what the transition holds. A resolved next
-   * entry appears at once, immediately interactive; the end of the batch
-   * finishes with no fake entry; a still-unknown next entry falls back to the
-   * confirm-then-navigate path, whose route boundary owns the wait from here.
-   */
-  useEffect(() => {
-    if (phase !== "answering") return;
-    if (transition === null || !transition.expired) return;
-    const pending = transition.next;
-    if (pending !== null) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- the timer expiry IS the external event this effect subscribes to: revealing the resolved entry on expiry is the transition's purpose, and the guard above means it fires once per transition rather than cascading.
-      advanceTo(pending);
-      return;
-    }
-    if (prefetchAtEnd) {
-      setTransition(null);
       startTransition(() => {
         setCheckpoint({ kind: "checking" });
         setPhase("finishing");
@@ -577,9 +521,51 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
       advanceTo(prefetched);
       return;
     }
+    if (prefetchFailed) {
+      void flushThenNavigate();
+      return;
+    }
+    waitIdRef.current += 1;
+    const id = waitIdRef.current;
+    startTransition(() => {
+      setWait({ id, phase: "grace" });
+    });
+  }
+
+  /**
+   * While a wait stands, whatever the prefetch does next decides it: a resolved entry is
+   * revealed, the end of the batch finishes, and an outright failure takes the fallback once.
+   */
+  const fallbackStartedFor = useRef<number | null>(null);
+  useEffect(() => {
+    if (phase !== "answering" || wait === null) return;
+    if (prefetchAtEnd) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the prefetch resolving is the external event this effect subscribes to; the guard above makes it fire once per wait.
+      setWait(null);
+      startTransition(() => {
+        setCheckpoint({ kind: "checking" });
+        setPhase("finishing");
+      });
+      return;
+    }
+    if (prefetched !== null && prefetched.forPosition === view.position) {
+      advanceTo(prefetched);
+      return;
+    }
+    if (prefetchFailed && fallbackStartedFor.current !== wait.id) {
+      fallbackStartedFor.current = wait.id;
+      void flushThenNavigate();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- advanceTo and flushThenNavigate read the prefetch and view as they are at that moment; subscribing to them would re-fire the reveal on every unrelated render.
+  }, [phase, wait, prefetchAtEnd, prefetched, prefetchFailed, view.position]);
+
+  /** Retry after the failure card: run the fallback (drain, then navigate) under a fresh wait. */
+  function retryWait(): void {
+    waitIdRef.current += 1;
+    const id = waitIdRef.current;
+    setWait({ id, phase: "grace" });
     void flushThenNavigate();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- advanceTo and flushThenNavigate read the transition, prefetch, and view as they are at expiry; subscribing to them would re-fire the reveal on every unrelated render while expired.
-  }, [phase, transition, prefetchAtEnd, prefetched, view.position]);
+  }
 
   function handleValidSubmit(payload: ValidationResponseInput): void {
     const queue = queueRef.current;
@@ -616,10 +602,19 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
   const failed = unsavedItem !== null || checkpointBlocked;
   const sceneKey = view.entry.scene ?? "neutral";
 
+  // Polite, visually hidden: announces the new position after each reveal. Focus is never moved.
+  // Save failures are announced by their own `role="alert"`.
+  const liveRegion = (
+    <p className="sd-sr" aria-live="polite" aria-atomic="true">
+      {announcement}
+    </p>
+  );
+
   if (phase === "finishing") {
     const gateComplete = checkpoint.kind === "complete";
     return (
       <>
+        {liveRegion}
         <StageScreen screen={failed ? "error" : "done"} scene={failed ? sceneKey : "done"} />
         {failed ? (
           <SaveError
@@ -660,30 +655,25 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
     );
   }
 
-  // The transition state: the submitted entry is gone and the next one is not shown yet. Only the
-  // skeleton is on screen — neither entry's real sentence nor any real control — so there is
-  // nothing to answer until the reveal, and nothing disabled pretending to be an answer.
-  if (transition !== null) {
+  // A genuine wait for the next entry: the layout-matched skeleton (only after the grace), and
+  // after `NEXT_ENTRY_FAILURE_MS` the failure card with Retry. A standing skeleton never outlives
+  // a failed request. While a save failure notice is up it takes precedence (below).
+  if (wait !== null && wait.phase !== "grace" && unsavedItem === null) {
     return (
       <>
-        <StageScreen
-          screen={failed ? "error" : "validate"}
-          scene={transition.next?.entry.scene ?? sceneKey}
-        />
-        {failed ? (
+        {liveRegion}
+        <StageScreen screen={wait.phase === "failed" ? "error" : "validate"} scene={sceneKey} />
+        {wait.phase === "failed" ? (
           <SaveError
             locale={locale}
-            item={unsavedItem}
-            reason={unsavedReason}
+            item={null}
+            reason={null}
             queue={queueRef.current}
             batchId={initial.batchId}
+            onRetryCheckpoint={retryWait}
           />
         ) : (
-          <ValidationSkeleton
-            upcomingInstructionLength={sentenceLengthForEntry(transition.next?.entry)}
-            position={transition.next?.position ?? view.position + 1}
-            total={view.total}
-          />
+          <ValidationSkeleton position={view.position + 1} total={view.total} />
         )}
       </>
     );
@@ -718,6 +708,7 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
 
   return (
     <>
+      {liveRegion}
       <StageScreen screen={takeover ? "error" : "validate"} scene={sceneKey} />
       {takeover ? (
         <SaveError
@@ -737,6 +728,7 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
           onValidSubmit={handleValidSubmit}
           progress={{ position: view.position, total: view.total }}
           sentence={<EntryCard entry={view.entry} label={t("validate.entry.label")} />}
+          inputGuard={advanced}
           saveNotice={saveNotice}
         />
       </div>

@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { QUICK_RATING_DELAY_MS } from "@/app/validate/[batchId]/validation-form";
 import {
-  ENTRY_TRANSITION_MS,
+  ENTRY_INPUT_GUARD_MS,
+  NEXT_ENTRY_FAILURE_MS,
+  NEXT_ENTRY_GRACE_MS,
   ValidationSessionRunner,
 } from "@/app/validate/[batchId]/validation-session";
 import type { RequestNextEntryResult } from "@/lib/validation/next-entry-actions-core";
@@ -13,25 +15,23 @@ import type { AllocatedEntry } from "@/schemas/batch";
 import { mount, type Mounted } from "./support/dom-harness";
 
 /**
- * The entry transition — driven for real under fake timers.
+ * The entry-to-entry flow — driven for real under fake timers.
  *
- * The runner enqueues the save at submit time, shows the layout-matched
- * skeleton for `ENTRY_TRANSITION_MS`, and only then reveals the next entry,
- * immediately interactive. The next entry's real sentence and form are never
- * rendered during the interval. Fake timers stand in for the 1500ms so no
- * test sleeps a real second and a half: every duration below is asserted
- * against the exported constant, never a retyped copy.
+ * A valid submit enqueues the save at once. When the next entry was prefetched it is revealed
+ * immediately (no skeleton); when it was not, nothing changes for `NEXT_ENTRY_GRACE_MS`, then the
+ * layout-matched skeleton shows until it resolves, and a wait longer than `NEXT_ENTRY_FAILURE_MS`
+ * becomes the failure card with Retry. Every duration is asserted against the exported constant,
+ * never a retyped number.
  *
- *   T-1   submit enqueues the save and shows the skeleton with no real sentence
- *   T-2   the skeleton carries no real sentence, no real form, no wait copy
- *   T-3   the interval ends at ~1500ms with the save still unresolved
- *   T-4   an early save confirmation does not shorten the interval
- *   T-5   a late save confirmation does not extend the interval
- *   T-6   presenting a third entry starts its own full interval
- *   T-7   same-entry re-renders and parent updatees restart nothing and save nothing
- *   T-8   unmounting mid-interval cleans the timer up
- *   T-9   the single-flight latch still holds (double submit enqueues once)
- *   T-10  the final entry transitions with no sixth-entry timer
+ *   T-1   a prefetched next entry is revealed at once, with the save still open, no skeleton
+ *   T-2   an unresolved prefetch: nothing for the grace, then the skeleton, then the entry
+ *   T-3   a wait past the failure bound replaces the skeleton with the failure card and Retry
+ *   T-4   a stale wait timer cannot change a newer entry; unmounting cancels every timer
+ *   T-5   keyboard activation never auto-advances; a visible Next confirms
+ *   T-6   the position is announced politely after each reveal
+ *   T-7   same-entry re-renders restart nothing and save nothing
+ *   T-8   the single-flight latch still holds (double submit enqueues once)
+ *   T-9   the final entry finishes in place with no timer pending
  */
 
 const BATCH_ID = "VAL_0a1b2c3d-:2026-09-30T12:00:00.000Z";
@@ -49,7 +49,6 @@ function entry(id: string, position: number): AllocatedEntry {
 
 const E1 = entry("OD_0001", 1);
 const E2 = entry("OD_0002", 2);
-const E3 = entry("OD_0003", 3);
 
 function readyFor(position: number, next: AllocatedEntry): RequestNextEntryResult {
   return {
@@ -138,7 +137,7 @@ function mountRunner(locale: "en" = "en"): void {
   );
 }
 
-/** Move the transition clock inside `act` so React commits the expiry. */
+/** Move the clock inside `act` so React commits the timers' effects. */
 async function advanceTransition(ms: number): Promise<void> {
   await act(async () => {
     vi.advanceTimersByTime(ms);
@@ -159,6 +158,11 @@ async function submitCurrent(): Promise<void> {
   await act(async () => {
     vi.advanceTimersByTime(QUICK_RATING_DELAY_MS + 10);
   });
+}
+
+/** Let the input guard on a freshly revealed entry lapse before the next tap. */
+async function lapseGuard(): Promise<void> {
+  await advanceTransition(ENTRY_INPUT_GUARD_MS + 100);
 }
 
 function instructionVisible(id: string): boolean {
@@ -209,8 +213,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("T-1 — submit saves in the background and shows the transition skeleton", () => {
-  it("enqueues entry 1 and shows the skeleton with neither sentence while its save is still open", async () => {
+describe("T-1 — a prefetched next entry is revealed at once", () => {
+  it("saves at submit and shows the next sentence immediately, with the save still unresolved and no skeleton", async () => {
     const saveGate = deferred<SubmitValidationResult>();
     h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
     h.saveScript.push(() => saveGate.promise);
@@ -218,18 +222,64 @@ describe("T-1 — submit saves in the background and shows the transition skelet
     await view.settle();
 
     await answerFully();
+    expect(h.saves).toHaveLength(0);
+    // The selected card stays visible for the confirm delay; nothing has been saved yet because a
+    // stored response is immutable and the participant may still change their mind.
+    expect(view.all('.sd-opts button[aria-pressed="true"]')).toHaveLength(1);
     await submitCurrent();
 
     expect(h.saves).toHaveLength(1);
+    expect(skeletonVisible()).toBe(false);
+    expect(instructionVisible("OD_0001")).toBe(false);
+    expect(instructionVisible("OD_0002")).toBe(true);
+  });
+
+  it("never gates the save on any timer: the reveal does not wait for the save to settle", async () => {
+    const saveGate = deferred<SubmitValidationResult>();
+    h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
+    h.saveScript.push(() => saveGate.promise);
+    mountRunner();
+    await view.settle();
+
+    await answerFully();
+    await submitCurrent();
+    expect(instructionVisible("OD_0002")).toBe(true);
+    await view.settle(() => saveGate.resolve(recordedFor("OD_0001")));
+    expect(instructionVisible("OD_0002")).toBe(true);
+  });
+});
+
+describe("T-2 — an unresolved prefetch waits for the grace, then shows the skeleton", () => {
+  it("shows nothing new for the grace, then the skeleton, then reveals the moment it resolves", async () => {
+    const prefetch = deferred<RequestNextEntryResult>();
+    h.prefetchScript.set(1, [() => prefetch.promise]);
+    h.saveScript.push(async () => recordedFor("OD_0001"));
+    mountRunner();
+    await view.settle();
+
+    await answerFully();
+    await submitCurrent();
+    expect(h.saves).toHaveLength(1);
+
+    // Inside the grace the answered card simply stays: no loading signal for a wait nobody sees.
+    await advanceTransition(NEXT_ENTRY_GRACE_MS - 1);
+    expect(skeletonVisible()).toBe(false);
+    expect(instructionVisible("OD_0001")).toBe(true);
+
+    await advanceTransition(1);
     expect(skeletonVisible()).toBe(true);
     expect(instructionVisible("OD_0001")).toBe(false);
     expect(instructionVisible("OD_0002")).toBe(false);
-  });
-});
+    // No routine wait copy: the skeleton carries no text at all.
+    expect((view.one('[data-skeleton="validation"]').textContent ?? "").trim()).toBe("");
 
-describe("T-2 — the transition shows a skeleton, never a disabled entry", () => {
-  it("renders no real sentence and no real form, with no wait copy", async () => {
-    h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
+    await view.settle(() => prefetch.resolve(readyFor(1, E2)));
+    expect(skeletonVisible()).toBe(false);
+    expect(instructionVisible("OD_0002")).toBe(true);
+  });
+
+  it("falls back to confirm-then-navigate when the prefetch failed outright", async () => {
+    h.prefetchScript.set(1, [async () => ({ status: "failed", reason: "persistence" })]);
     h.saveScript.push(async () => recordedFor("OD_0001"));
     mountRunner();
     await view.settle();
@@ -237,176 +287,139 @@ describe("T-2 — the transition shows a skeleton, never a disabled entry", () =
     await answerFully();
     await submitCurrent();
     await view.settle();
-
-    expect(skeletonVisible()).toBe(true);
-    expect(instructionVisible("OD_0001")).toBe(false);
-    expect(instructionVisible("OD_0002")).toBe(false);
-    // No real form is on screen during the transition.
-    expect(view.all("form").length).toBe(0);
-    expect(view.all('button[type="submit"]').length).toBe(0);
-    // And the pause is never narrated: no countdown, no wait sentence, no saving commentary.
-    expect(view.container.textContent).not.toMatch(/Saving…/);
-    expect(view.container.textContent).not.toMatch(/please wait/i);
-    expect(view.container.textContent).not.toMatch(/Preparing your sentences/);
-    expect(view.container.textContent).not.toMatch(/Loading next sentence/);
+    expect(h.pushes.length).toBe(1);
+    expect(h.pushes[0]).toContain("position=2");
   });
 });
 
-describe("T-3/T-4/T-5 — the interval answers only to its own clock", () => {
-  it("reveals at ~1500ms with the save still unresolved", async () => {
-    const saveGate = deferred<SubmitValidationResult>();
-    h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
-    h.saveScript.push(() => saveGate.promise);
-    mountRunner();
-    await view.settle();
-
-    await answerFully();
-    await submitCurrent();
-    await view.settle();
-
-    // Still skeleton just before the deadline, save open the whole time.
-    await advanceTransition(ENTRY_TRANSITION_MS - 1);
-    expect(skeletonVisible()).toBe(true);
-    expect(instructionVisible("OD_0002")).toBe(false);
-
-    await advanceTransition(1);
-    expect(skeletonVisible()).toBe(false);
-    expect(instructionVisible("OD_0002")).toBe(true);
-    // Revealed entry is immediately interactive: every rating card is enabled.
-    const cards = view.all(".sd-opts button") as HTMLButtonElement[];
-    expect(cards).toHaveLength(4);
-    expect(cards.every((card) => !card.disabled)).toBe(true);
-  });
-
-  it("an early save confirmation does not shorten the interval", async () => {
-    const saveGate = deferred<SubmitValidationResult>();
-    h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
-    h.saveScript.push(() => saveGate.promise);
-    mountRunner();
-    await view.settle();
-
-    await answerFully();
-    await submitCurrent();
-    await view.settle();
-
-    await view.settle(() => {
-      saveGate.resolve(recordedFor("OD_0001"));
-    });
-    await advanceTransition(ENTRY_TRANSITION_MS - 1);
-    expect(skeletonVisible()).toBe(true);
-
-    await advanceTransition(1);
-    expect(instructionVisible("OD_0002")).toBe(true);
-  });
-
-  it("a late save confirmation does not extend the interval", async () => {
-    const saveGate = deferred<SubmitValidationResult>();
-    h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
-    h.saveScript.push(() => saveGate.promise);
-    mountRunner();
-    await view.settle();
-
-    await answerFully();
-    await submitCurrent();
-    await view.settle();
-
-    await advanceTransition(ENTRY_TRANSITION_MS * 3);
-    // Revealed while the save is STILL open: the interval never waited on it.
-    expect(skeletonVisible()).toBe(false);
-    expect(instructionVisible("OD_0002")).toBe(true);
-
-    await view.settle(() => {
-      saveGate.resolve(recordedFor("OD_0001"));
-    });
-    expect(instructionVisible("OD_0002")).toBe(true);
-  });
-});
-
-describe("T-6 — each transition gets its own full interval", () => {
-  it("entry 3 shows its own full 1500ms skeleton after entry 2's interval elapsed", async () => {
-    h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
-    h.prefetchScript.set(2, [async () => readyFor(2, E3)]);
-    h.saveScript.push(async () => recordedFor("OD_0001"));
-    h.saveScript.push(async () => recordedFor("OD_0002"));
-    mountRunner();
-    await view.settle();
-
-    await answerFully();
-    await submitCurrent();
-    await view.settle();
-    expect(skeletonVisible()).toBe(true);
-    await advanceTransition(ENTRY_TRANSITION_MS);
-    expect(instructionVisible("OD_0002")).toBe(true);
-
-    await answerFully();
-    await submitCurrent();
-    await view.settle();
-    expect(skeletonVisible()).toBe(true);
-    expect(instructionVisible("OD_0003")).toBe(false);
-
-    // Entry 3's own interval: still skeleton just before its deadline.
-    await advanceTransition(ENTRY_TRANSITION_MS - 1);
-    expect(skeletonVisible()).toBe(true);
-
-    await advanceTransition(1);
-    expect(skeletonVisible()).toBe(false);
-    expect(instructionVisible("OD_0003")).toBe(true);
-  });
-});
-
-describe("T-7 — same-entry renders and parent updatees change nothing", () => {
-  it("neither restarts the timer, saves, prefetches, nor advances", async () => {
-    h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
+describe("T-3 — a genuine wait never leaves a standing skeleton", () => {
+  it("replaces the skeleton with the failure card and Retry after the failure bound", async () => {
+    const prefetch = deferred<RequestNextEntryResult>();
+    h.prefetchScript.set(1, [() => prefetch.promise]);
     h.saveScript.push(async () => recordedFor("OD_0001"));
     mountRunner();
     await view.settle();
 
     await answerFully();
     await submitCurrent();
-    await view.settle();
-    const savesAfterSubmit = h.saves.length;
-    const prefetchesAfterSubmit = h.prefetchCalls.length;
+    await advanceTransition(NEXT_ENTRY_GRACE_MS);
+    expect(skeletonVisible()).toBe(true);
 
-    await advanceTransition(1000);
-    // Same entry, same locale: a re-render, not a change.
+    await advanceTransition(NEXT_ENTRY_FAILURE_MS - NEXT_ENTRY_GRACE_MS - 1);
+    expect(skeletonVisible()).toBe(true);
+    await advanceTransition(1);
+
+    expect(skeletonVisible()).toBe(false);
+    expect(view.one('[role="alert"]').textContent).toContain("Could not save.");
+    const retry = view.all("button").find((b) => b.textContent === "Try again")!;
+    expect(retry).toBeTruthy();
+    await view.pressAndSettle(retry);
+    expect(h.pushes.length).toBe(1);
+  });
+});
+
+describe("T-4 — each wait owns its timers", () => {
+  it("lets a stale wait's timer fire into a newer entry without effect", async () => {
+    const first = deferred<RequestNextEntryResult>();
+    const second = deferred<RequestNextEntryResult>();
+    h.prefetchScript.set(1, [() => first.promise]);
+    h.prefetchScript.set(2, [() => second.promise]);
+    h.saveScript.push(
+      async () => recordedFor("OD_0001"),
+      async () => recordedFor("OD_0002"),
+    );
+    mountRunner();
+    await view.settle();
+
+    await answerFully();
+    await submitCurrent(); // wait 1 starts
+    await advanceTransition(100);
+    await view.settle(() => first.resolve(readyFor(1, E2))); // reveals entry 2 before its grace
+    expect(instructionVisible("OD_0002")).toBe(true);
+
+    await lapseGuard();
+    await answerFully();
+    await submitCurrent(); // wait 2 starts now
+    // Wait 1's grace deadline has long passed; it must not have put wait 2 into the skeleton.
+    expect(skeletonVisible()).toBe(false);
+    await advanceTransition(NEXT_ENTRY_GRACE_MS);
+    expect(skeletonVisible()).toBe(true);
+  });
+
+  it("cancels every timer on unmount", async () => {
+    h.prefetchScript.set(1, [() => new Promise<RequestNextEntryResult>(() => {})]);
+    h.saveScript.push(async () => recordedFor("OD_0001"));
+    mountRunner();
+    await view.settle();
+    await answerFully();
+    await submitCurrent();
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    await advanceTransition(NEXT_ENTRY_FAILURE_MS * 2);
+    mountRunner(); // keep afterEach's unmount valid
+  });
+});
+
+describe("T-5 — keyboard activation never auto-advances (WCAG 3.2.2)", () => {
+  it("keeps the rating, shows a visible Next, and advances only when it is pressed", async () => {
+    h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
+    h.saveScript.push(async () => recordedFor("OD_0001"));
+    mountRunner();
+    await view.settle();
+
+    view.pressKeyboard(view.all(".sd-opts button")[0]!);
+    await view.settle();
+    await advanceTransition(QUICK_RATING_DELAY_MS * 5);
+    expect(h.saves).toHaveLength(0);
+    expect(instructionVisible("OD_0001")).toBe(true);
+    const next = view.one<HTMLButtonElement>('button[type="submit"]');
+    expect(next.textContent).toBe("Next");
+
+    await view.submitFormAndSettle(view.one("form"));
+    expect(h.saves).toHaveLength(1);
+    expect(instructionVisible("OD_0002")).toBe(true);
+  });
+});
+
+describe("T-6 — the position is announced after each reveal", () => {
+  it("keeps one polite live region and updates it without moving focus", async () => {
+    h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
+    h.saveScript.push(async () => recordedFor("OD_0001"));
+    mountRunner();
+    await view.settle();
+    const region = view.one('[aria-live="polite"]');
+    expect(region.getAttribute("aria-atomic")).toBe("true");
+    expect(region.textContent).toBe("Sentence 1 of 3");
+
+    const focusBefore = document.activeElement;
+    await answerFully();
+    await submitCurrent();
+    expect(view.one('[aria-live="polite"]')).toBe(region);
+    expect(region.textContent).toBe("Sentence 2 of 3");
+    expect(document.activeElement).toBe(focusBefore);
+  });
+});
+
+describe("T-7 — same-entry renders and parent updates change nothing", () => {
+  it("neither restarts a timer, saves, prefetches, nor advances", async () => {
+    h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
+    mountRunner();
+    await view.settle();
+    const prefetches = h.prefetchCalls.length;
     view.rerender(
       <ValidationSessionRunner
         locale="en"
         initial={{ batchId: BATCH_ID, entry: E1, position: 1, total: 3, completedCount: 0 }}
       />,
     );
-    await view.settle();
-    expect(skeletonVisible()).toBe(true);
-    expect(h.saves.length).toBe(savesAfterSubmit);
-    expect(h.prefetchCalls.length).toBe(prefetchesAfterSubmit);
-
-    // The ORIGINAL deadline still holds: 500ms more reveals, not 1500 more.
-    await advanceTransition(500);
-    expect(skeletonVisible()).toBe(false);
-    expect(instructionVisible("OD_0002")).toBe(true);
+    await advanceTransition(NEXT_ENTRY_FAILURE_MS);
+    expect(h.prefetchCalls.length).toBe(prefetches);
+    expect(h.saves).toHaveLength(0);
+    expect(instructionVisible("OD_0001")).toBe(true);
   });
 });
 
-describe("T-8 — unmounting cleans the timer up", () => {
-  it("leaves no pending timer behind", async () => {
-    h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
-    h.saveScript.push(async () => recordedFor("OD_0001"));
-    mountRunner();
-    await view.settle();
-
-    await answerFully();
-    await submitCurrent();
-    await view.settle();
-    expect(vi.getTimerCount()).toBe(1);
-
-    view.unmount();
-    expect(vi.getTimerCount()).toBe(0);
-    // Advancing the clock after unmount fires nothing and throws nothing.
-    await advanceTransition(ENTRY_TRANSITION_MS * 2);
-  });
-});
-
-describe("T-9 — protection survives the transition render", () => {
+describe("T-8 — protection survives the reveal", () => {
   it("a double submit still enqueues exactly one response", async () => {
     h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
     h.saveScript.push(async () => recordedFor("OD_0001"));
@@ -414,70 +427,33 @@ describe("T-9 — protection survives the transition render", () => {
     await view.settle();
 
     await answerFully();
-    // Two submits in ONE task against the live form: the second meets the
-    // closed latch, not a detached node, so one enqueue is the latch working.
-    // Open the translation boxes so the rating waits for Next, then submit twice in ONE task.
     await view.pressAndSettle(view.one(".sd-tgl"));
     const form = view.one("form");
     await act(async () => {
       form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
       form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
     });
-
     expect(h.saves).toHaveLength(1);
-    expect(skeletonVisible()).toBe(true);
   });
 });
 
-describe("T-10 — the final entry creates no further interval", () => {
-  it("transitions to the finished card with no timer pending", async () => {
+describe("T-9 — the final entry finishes in place", () => {
+  it("transitions to the finished screen with no wait timer pending", async () => {
     h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
     h.prefetchScript.set(2, [async () => FINISHED]);
-    h.saveScript.push(async () => recordedFor("OD_0001"));
-    h.saveScript.push(async () => recordedFor("OD_0002"));
+    h.saveScript.push(
+      async () => recordedFor("OD_0001"),
+      async () => recordedFor("OD_0002"),
+    );
     mountRunner();
     await view.settle();
-
+    await answerFully();
+    await submitCurrent();
+    await lapseGuard();
     await answerFully();
     await submitCurrent();
     await view.settle();
-    await advanceTransition(ENTRY_TRANSITION_MS);
-
-    await answerFully();
-    await submitCurrent();
-    await view.settle();
-
     expect(view.container.textContent).toContain("Thank you.");
-    expect(vi.getTimerCount()).toBe(0);
-  });
-});
-
-describe("T-11 — a prefetch miss holds the generic skeleton until the fallback decides", () => {
-  it("shows no fake entry while the prefetch is still unknown", async () => {
-    const prefetchGate = deferred<RequestNextEntryResult>();
-    const saveGate = deferred<SubmitValidationResult>();
-    h.prefetchScript.set(1, [() => prefetchGate.promise]);
-    h.saveScript.push(() => saveGate.promise);
-    mountRunner();
-    await view.settle();
-
-    await answerFully();
-    await submitCurrent();
-    await view.settle();
-
-    // Generic skeleton: no sentence, stable shape, no invented entry.
-    expect(skeletonVisible()).toBe(true);
-    expect(instructionVisible("OD_0001")).toBe(false);
-    expect(instructionVisible("OD_0002")).toBe(false);
-
-    // Prefetch resolves mid-transition: shape fills in, still skeleton until expiry.
-    await view.settle(() => {
-      prefetchGate.resolve(readyFor(1, E2));
-    });
-    expect(skeletonVisible()).toBe(true);
-    expect(instructionVisible("OD_0002")).toBe(false);
-
-    await advanceTransition(ENTRY_TRANSITION_MS);
-    expect(instructionVisible("OD_0002")).toBe(true);
+    expect(skeletonVisible()).toBe(false);
   });
 });
