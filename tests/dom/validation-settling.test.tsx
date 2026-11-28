@@ -337,6 +337,99 @@ describe("T-1c — effort acknowledgement", () => {
   });
 });
 
+describe("T-1d — the effort moment", () => {
+  function typeInto(selector: string, value: string) {
+    const field = view.one<HTMLTextAreaElement>(selector);
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(
+      field,
+      value,
+    );
+    view.dispatch(field, new window.Event("input", { bubbles: true }));
+  }
+  const choose = (index: number) => view.pressAndSettle(view.all(".sd-opts button")[index]!);
+
+  async function threeSentences() {
+    h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
+    h.prefetchScript.set(2, [async () => readyFor(2, entry("OD_0003", 3))]);
+    h.saveScript.push(
+      async () => recordedFor("OD_0001"),
+      async () => recordedFor("OD_0002"),
+    );
+    mountRunner();
+    await view.settle();
+  }
+
+  it("gives a plain sentence no moment at all", async () => {
+    await threeSentences();
+    await choose(0);
+    await submitCurrent();
+    expect(view.all(".sd-seg.glint")).toHaveLength(0);
+    expect(view.all(".sd-seg.swell")).toHaveLength(0);
+    expect(view.all(".sd-cnt.thx-a, .sd-cnt.thx-b")).toHaveLength(0);
+    expect(view.one(".sd-cnt .t").textContent).toBe("");
+  });
+
+  it("a real correction: lavender segment, swell and glint, and the correction thanks line", async () => {
+    await threeSentences();
+    await choose(2);
+    typeInto("textarea[name=correctedInstruction]", "Edited sentence.");
+    await view.settle();
+    await submitCurrent();
+    const seg = view.all(".sd-seg")[0]!;
+    expect(seg.className).toMatch(/\bfx\b/);
+    expect(seg.className).not.toMatch(/\btr\b/);
+    expect(seg.className).toContain("glint");
+    expect(seg.className).toContain("swell");
+    const count = view.one(".sd-cnt");
+    expect(count.className).toContain("thx-b");
+    expect(count.className).toContain("fx");
+    expect(count.querySelector(".t")!.textContent).toBe("Thanks for the correction");
+    expect(count.querySelector(".t")!.getAttribute("aria-hidden")).toBe("true");
+    expect(count.querySelector(".n")!.textContent).toBe("2 of 3");
+  });
+
+  it("a no-op correction is not rewarded: Next stays disabled, nothing is acknowledged", async () => {
+    await threeSentences();
+    await choose(2);
+    typeInto("textarea[name=correctedInstruction]", "Instruction sentence for OD_0001.  ");
+    await view.settle();
+    expect(view.one<HTMLButtonElement>('button[type="submit"]').disabled).toBe(true);
+    expect(view.all(".sd-seg.swell")).toHaveLength(0);
+  });
+
+  it("a translation, whatever the rating: blue segment, translation thanks, alternating class", async () => {
+    await threeSentences();
+    await choose(2);
+    typeInto("textarea[name=correctedInstruction]", "Edited sentence.");
+    await view.settle();
+    await submitCurrent();
+    expect(view.one(".sd-cnt").className).toContain("thx-b");
+
+    await view.pressAndSettle(view.one(".sd-tgl"));
+    typeInto("textarea[name=englishTranslation]", "Go to the park.");
+    await choose(0);
+    await submitCurrent();
+    const count = view.one(".sd-cnt");
+    expect(count.className).toContain("thx-a");
+    expect(count.className).not.toContain("fx");
+    expect(count.querySelector(".t")!.textContent).toBe("Thanks for translating");
+    expect(view.all(".sd-seg")[1]!.className).toMatch(/\btr\b/);
+  });
+
+  it("a correction plus a translation reads the extra-detail line and is blue", async () => {
+    await threeSentences();
+    await view.pressAndSettle(view.one(".sd-tgl"));
+    typeInto("textarea[name=englishTranslation]", "Go to the park.");
+    await choose(1);
+    typeInto("textarea[name=correctedInstruction]", "Edited sentence.");
+    await view.settle();
+    await submitCurrent();
+    expect(view.one(".sd-cnt .t").textContent).toBe("Thanks for the extra detail");
+    expect(view.all(".sd-seg")[0]!.className).toMatch(/\btr\b/);
+    expect(view.all(".sd-seg")[0]!.className).not.toMatch(/\bfx\b/);
+  });
+});
+
 describe("T-2 — an unresolved prefetch waits for the grace, then shows the skeleton", () => {
   it("shows nothing new for the grace, then the skeleton, then reveals the moment it resolves", async () => {
     const prefetch = deferred<RequestNextEntryResult>();

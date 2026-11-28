@@ -177,6 +177,9 @@ export const ENGLISH_COPY = {
   "validate.finished.label": "Thank you.",
   "validate.finished.body": "{total} sentences rated.",
 
+  "validation.thanks.tr": "Thanks for translating",
+  "validation.thanks.fix": "Thanks for the correction",
+  "validation.thanks.both": "Thanks for the extra detail",
   "validate.finished.translated": " · {translated} translated",
   "validate.finished.continue": "Answer another batch",
   "validate.finished.continue.working": "Preparing your sentences…",

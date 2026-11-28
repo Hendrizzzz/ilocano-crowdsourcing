@@ -718,10 +718,48 @@ describe("the quiet option and the effort acknowledgement", () => {
     expect(NIGHT_CSS).toMatch(/\.sd-seg\.done\.tr::after\s*\{[^}]*--color-effort/);
   });
 
-  it("ties the effort colour to translation only, never to a rating or a correction", () => {
-    const row =
+  it("never colours the effort by the rating: no rating appears in the progress or the effort kind", () => {
+    const progress =
       read("src/components/validation/progress-row.tsx") + read("src/components/ui/progress.tsx");
-    expect(row).not.toMatch(/evaluation|correct|incorrect/i);
+    expect(progress).not.toMatch(/evaluation|correct_natural|correct_unnatural|incorrect/i);
+    expect(read("src/lib/validation/effort.ts")).not.toMatch(/evaluation/);
+    // The lavender is deliberately none of the four rating colours.
+    const lavender = tokenValue("color-effort-fix");
+    expect(lavender).toBe("#b9a6ff");
+    for (const rating of ["tone-ok", "tone-warn", "tone-bad", "tone-skip"]) {
+      expect(tokenValue(`color-${rating}`)).not.toBe(lavender);
+    }
+    expect(NIGHT_CSS).toMatch(/\.sd-seg\.done\.fx::after\s*\{[^}]*--color-effort-fix/);
+  });
+
+  it("swells the finished segment once and shows the thanks line for 2.2 s, alternating A/B", () => {
+    expect(NIGHT_CSS).toMatch(
+      /\.sd-seg\.swell\s*\{[^}]*animation:\s*swell var\(--duration-swell\)/,
+    );
+    expect(NIGHT_CSS).toMatch(/@keyframes swell\s*\{\s*40%\s*\{\s*transform:\s*scaleY\(2\.6\)/);
+    expect(tokenValue("duration-swell")).toBe("600ms");
+    expect(tokenValue("duration-thanks")).toBe("2200ms");
+    expect(tokenValue("color-nudge")).toBe("#9dbeff");
+    expect(tokenValue("color-nudge-fix")).toBe("#cdbfff");
+    for (const side of ["a", "b"]) {
+      expect(NIGHT_CSS).toMatch(
+        new RegExp(`\\.sd-cnt\\.thx-${side} \\.n\\s*\\{[^}]*cnt${side.toUpperCase()}`),
+      );
+      expect(NIGHT_CSS).toMatch(
+        new RegExp(`\\.sd-cnt\\.thx-${side} \\.t\\s*\\{[^}]*thx${side.toUpperCase()}`),
+      );
+    }
+    expect(NIGHT_CSS).toMatch(/\.sd-cnt\.fx \.t\s*\{[^}]*--color-nudge-fix/);
+    expect(NIGHT_CSS).not.toMatch(/thx[AB][^;]*infinite/);
+  });
+
+  it("cuts the swell and the thanks line under reduced motion and in the lite tier", () => {
+    expect(NIGHT_CSS).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.sd-seg\.swell,\s*\.sd-cnt \.n,\s*\.sd-cnt \.t\s*\{[^}]*animation:\s*none/,
+    );
+    expect(NIGHT_CSS).toMatch(
+      /html\[data-lite\] \.sd \.sd-seg\.swell,\s*html\[data-lite\] \.sd \.sd-cnt \.n,\s*html\[data-lite\] \.sd \.sd-cnt \.t\s*\{[^}]*animation:\s*none/,
+    );
   });
 
   it("cuts the glint under reduced motion and in the lite tier", () => {

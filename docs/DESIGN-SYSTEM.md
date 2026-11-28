@@ -212,12 +212,27 @@ every animation above (no settle, enter, sentence fade or sheet motion) and keep
   disabled again. A typed correction draft is kept (hidden) and restored when a correction rating
   (unnatural or incorrect) is chosen again; the must-differ rule still applies to it. An untouched
   prefill is not a draft, so it is simply prefilled again.
-- **Effort acknowledgement.** The progress segment of the sentence just completed glints once (700 ms
-  translateX sweep, `--duration-glint`). A segment whose sentence was also translated is Sadino blue
-  (`--color-effort`, the brand-dot blue), which is neutral to the rating: it is never tied to a correction
-  or to Incorrect. The thank-you line reads "N sentences rated · M translated" only when M is above zero.
-  There are no correction counts, no leaderboard and no streaks. Reduced motion and the lite tier show no
-  glint.
+- **The effort moment.** When a sentence is completed with extra effort the just-finished progress segment
+  sweeps (the 700 ms glint) and swells once (`scaleY` to 2.6 at 40% of 600 ms), and for about 2.2 s the
+  "n of N" text fades out and a short thanks line replaces it, right-aligned. Plain sentences get no
+  moment. The kind is decided by `effortKind` in `src/lib/validation/effort.ts`:
+  - `tr` if either translation box has text (whatever the rating);
+  - `fx` if the submitted correction truly differs from the original sentence (trimmed, with the server's
+    whitespace normalisation, case significant);
+  - `both` if both.
+  A correction is acknowledged only when the text really differs, so a no-op edit is never rewarded (the
+  form also keeps Next disabled for one).
+- **Colours** (neutral to the rating, deliberately none of the four rating colours): a translated segment
+  is Sadino blue (`--color-effort`, `#6FA0FF`), also for `both`; a corrected segment is soft lavender
+  (`--color-effort-fix`, `#B9A6FF`). The thanks line is `#9DBEFF` (`--color-nudge`), lavender
+  `#CDBFFF` for a pure correction. Lines: "Thanks for translating", "Thanks for the correction", "Thanks
+  for the extra detail" (both). The line is `aria-hidden` and visual only; the polite live region is
+  unchanged. Alternating `thx-a`/`thx-b` classes share identical keyframes so back-to-back moments
+  restart. Nothing is shown when stepping back or restoring (there is no Back).
+- **Reduced motion and the lite tier** show no glint, swell or thanks animation; the segment colours on
+  finished segments stay.
+- **Thank-you line** is unchanged: "N sentences rated" plus " · M translated" only when M is above zero
+  (M counts translated sentences, `tr` and `both`). No correction counts, no leaderboard, no streaks.
 - **Add translation is a toggle.** The link stays visible while the boxes are open (`aria-expanded`, white
   text when open). Pressing it while both boxes are blank closes them and focus stays on the link; if either
   box has text nothing destructive happens (boxes stay open, text kept). Escape inside a blank box closes

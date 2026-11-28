@@ -1,4 +1,6 @@
 import { ValidationForm, type ValidationFormProps } from "@/app/validate/[batchId]/validation-form";
+import { effortKind, type EffortKind } from "@/lib/validation/effort";
+import type { ValidationResponseInput } from "@/schemas/validation";
 import type { AllocatedEntry } from "@/schemas/batch";
 
 /**
@@ -9,11 +11,18 @@ import type { AllocatedEntry } from "@/schemas/batch";
  */
 export function EntryForm({
   entry,
+  onValidSubmit,
   ...rest
-}: Omit<ValidationFormProps, "datasetEntryId" | "originalSentence"> & {
+}: Omit<ValidationFormProps, "datasetEntryId" | "originalSentence" | "onValidSubmit"> & {
   readonly entry: AllocatedEntry;
+  readonly onValidSubmit: (payload: ValidationResponseInput, effort: EffortKind | null) => void;
 }) {
   return (
-    <ValidationForm {...rest} datasetEntryId={entry.id} originalSentence={entry.instruction} />
+    <ValidationForm
+      {...rest}
+      datasetEntryId={entry.id}
+      originalSentence={entry.instruction}
+      onValidSubmit={(payload) => onValidSubmit(payload, effortKind(payload, entry.instruction))}
+    />
   );
 }

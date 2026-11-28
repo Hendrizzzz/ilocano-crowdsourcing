@@ -130,6 +130,63 @@ body::-webkit-scrollbar,
     transform: scale(1.7);
   }
 }
+@keyframes swell {
+  40% {
+    transform: scaleY(2.6);
+  }
+}
+@keyframes cntA {
+  0% {
+    opacity: 1;
+  }
+  12%,
+  86% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes cntB {
+  0% {
+    opacity: 1;
+  }
+  12%,
+  86% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes thxA {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  14%,
+  84% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes thxB {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  14%,
+  84% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
 @keyframes glint {
   to {
     transform: translateX(100%);
@@ -530,6 +587,12 @@ fieldset {
    translated stays Sadino blue. Neutral to the rating: never tied to a correction or to Incorrect. */
 .sd-seg.done.tr::after {
   background: var(--color-effort);
+}
+.sd-seg.done.fx::after {
+  background: var(--color-effort-fix);
+}
+.sd-seg.swell {
+  animation: swell var(--duration-swell) var(--ease-out) both;
 }
 .sd-seg.glint::before {
   content: "";
@@ -1679,4 +1742,50 @@ html[data-lite] .sd .sd-brand i {
 .sd-opt.skip .sd-chk {
   order: -1;
   margin: 0;
+}
+
+/* THE EFFORT MOMENT (neutral to the rating): the just-finished bar sweeps and swells once, and the
+   counter briefly reads a thanks line (about 2.2 s), then returns. Alternating A/B classes use the
+   same keyframes so back-to-back moments restart. The line is visual only (aria-hidden). */
+.sd-cnt {
+  position: relative;
+}
+.sd-cnt .n {
+  display: inline-block;
+}
+.sd-cnt .t {
+  position: absolute;
+  right: 0;
+  top: 0;
+  white-space: nowrap;
+  color: var(--color-nudge);
+  opacity: 0;
+  pointer-events: none;
+}
+.sd-cnt.fx .t {
+  color: var(--color-nudge-fix);
+}
+.sd-cnt.thx-a .n {
+  animation: cntA var(--duration-thanks) var(--ease-standard) both;
+}
+.sd-cnt.thx-a .t {
+  animation: thxA var(--duration-thanks) var(--ease-standard) both;
+}
+.sd-cnt.thx-b .n {
+  animation: cntB var(--duration-thanks) var(--ease-standard) both;
+}
+.sd-cnt.thx-b .t {
+  animation: thxB var(--duration-thanks) var(--ease-standard) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sd-seg.swell,
+  .sd-cnt .n,
+  .sd-cnt .t {
+    animation: none !important;
+  }
+}
+html[data-lite] .sd .sd-seg.swell,
+html[data-lite] .sd .sd-cnt .n,
+html[data-lite] .sd .sd-cnt .t {
+  animation: none;
 }

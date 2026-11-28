@@ -33,6 +33,7 @@ import type { ValidationResponseInput } from "@/schemas/validation";
 import type { AllocatedEntry } from "@/schemas/batch";
 
 import { FinishedBatch } from "./finished-batch";
+import { isTranslatedEffort, type EffortKind } from "@/lib/validation/effort";
 import { EntryForm } from "@/components/validation/entry-form";
 import { ThankYouRoute } from "@/components/night/thank-you-route";
 import { ProgressRow } from "@/components/validation/progress-row";
@@ -223,8 +224,8 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
   const [prefetchFailed, setPrefetchFailed] = useState(false);
   /** Bumped by Retry so the prefetch for the same position is requested again. */
   const [prefetchAttempt, setPrefetchAttempt] = useState(0);
-  /** 1-based positions of sentences that were also translated (progress colour and the final line). */
-  const [translated, setTranslated] = useState<ReadonlySet<number>>(new Set());
+  /** Effort kind of each completed sentence by 1-based position (progress colour, nudge, final line). */
+  const [effort, setEffort] = useState<ReadonlyMap<number, EffortKind>>(new Map());
 
   /**
    * Grace and failure timers for one wait. Keyed on the wait id and cleaned up with it, so an
@@ -506,7 +507,7 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
     setPrefetchAttempt((n) => n + 1);
   }
 
-  function handleValidSubmit(payload: ValidationResponseInput): void {
+  function handleValidSubmit(payload: ValidationResponseInput, kind: EffortKind | null): void {
     const queue = queueRef.current;
     if (queue === null || phase !== "answering") return;
     queue.enqueue({
@@ -519,10 +520,8 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
     // Recorded even when the advance below is held: the resume effect completes it once the
     // save confirms, which is what keeps a submit-while-parked from wedging the session.
     submittedRef.current = new Set(submittedRef.current).add(view.entry.id);
-    // Effort acknowledgement only: whether this sentence was also translated. Never the rating.
-    if (payload.englishTranslation != null || payload.filipinoTranslation != null) {
-      setTranslated((current) => new Set(current).add(view.position));
-    }
+    // Effort acknowledgement only; never the rating. Plain sentences record nothing.
+    if (kind !== null) setEffort((current) => new Map(current).set(view.position, kind));
 
     // A parked failure blocks advancement until it is retried: moving on would strand a
     // response the participant believes is queued, and the unsaved panel below is where it is
@@ -541,6 +540,7 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
           const state = snapshot.states[unsavedItem.key];
           return state !== undefined && state.kind === "unsaved" ? state.reason : null;
         })();
+  const translatedCount = [...effort.values()].filter((kind) => isTranslatedEffort(kind)).length;
   const checkpointBlocked = phase === "finishing" && checkpoint.kind === "blocked";
   const failed = unsavedItem !== null || checkpointBlocked;
   const sceneKey = view.entry.scene ?? "neutral";
@@ -584,13 +584,13 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
               <div className="sd-hd">
                 <h2>{t("validate.finished.label")}</h2>
                 <p className="sd-sub">
-                  {translated.size > 0
+                  {translatedCount > 0
                     ? t("validate.finished.body")
                         .replace("{total}", String(view.total))
                         .replace(/\.$/, "") +
                       t("validate.finished.translated").replace(
                         "{translated}",
-                        String(translated.size),
+                        String(translatedCount),
                       )
                     : t("validate.finished.body").replace("{total}", String(view.total))}
                 </p>
@@ -681,7 +681,7 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
             locale={locale}
             position={view.position}
             total={view.total}
-            translated={translated}
+            effort={effort}
           />
           <EntryForm
             key={view.entry.id}
