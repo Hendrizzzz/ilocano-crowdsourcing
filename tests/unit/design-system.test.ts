@@ -267,7 +267,7 @@ describe("the substrate token has no second copy", () => {
 
 describe("motion, focus and viewport rules", () => {
   it("honours prefers-reduced-motion for every animation the screens use", () => {
-    const animated = [...NIGHT_CSS.matchAll(/animation:\s*(\w+)/g)].map((m) => m[1]!);
+    const animated = [...NIGHT_CSS.matchAll(/animation:\s*([\w-]+)/g)].map((m) => m[1]!);
     expect(animated.length).toBeGreaterThan(5);
     expect(NIGHT_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
     const reduced = [
@@ -275,14 +275,124 @@ describe("motion, focus and viewport rules", () => {
     ]
       .map((m) => m[1])
       .join("\n");
-    for (const selector of [".sd-pi", ".sd-main", ".sd-top", ".sd-sk", ".sd-spin", ".sd-scrim"]) {
+    for (const selector of [".sd-pi", ".sd-main", ".sd-sk", ".sd-spin", ".sd-scrim", ".sd-sheet"]) {
       expect(reduced, `${selector} animation is not switched off`).toContain(selector);
     }
+    expect(reduced).toMatch(/\.sd-bgl,[\s\S]*transition:\s*none/);
     expect(GLOBALS_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
   });
 
-  it("does not run the slow photograph drift on sentence screens", () => {
-    expect(NIGHT_CSS).toMatch(/\.s-validate \.sd-bgl\.on \.sd-pi\s*\{[^}]*animation:\s*none/);
+  it("has no photograph drift: no Ken Burns, no pop, no stagger, no delay", () => {
+    expect(NIGHT_CSS).not.toMatch(/@keyframes (kb|pop|rise|fadein|fillseg)\b/);
+    expect(NIGHT_CSS).not.toMatch(/animation:\s*(kb|pop|rise|fadein|fillseg)\b/);
+    expect(NIGHT_CSS).not.toMatch(/animation-delay/);
+    expect(NIGHT_CSS).not.toMatch(/nth-child[^{]*\{[^}]*animation/);
+    expect(NIGHT_CSS).not.toMatch(/\.sd-main\s*>\s*\*/);
+  });
+
+  it("loops only the spinner and the skeleton pulse", () => {
+    const infinite = [
+      ...NIGHT_CSS.matchAll(/([^{}]+)\{[^{}]*animation:[^;{}]*infinite[^;{}]*;/g),
+    ].map((m) => m[1]!.trim());
+    expect(infinite.sort()).toEqual([".sd-sk", ".sd-spin"]);
+  });
+
+  it("takes every duration and curve from the motion tokens", () => {
+    const declarations = [...NIGHT_CSS.matchAll(/\b(?:animation|transition)\s*:([^;]+);/g)].map(
+      (m) => m[1]!,
+    );
+    expect(declarations.length).toBeGreaterThan(10);
+    for (const value of declarations) {
+      const withoutTokens = value.replace(/var\([^)]*\)/g, "");
+      expect(withoutTokens, `raw duration in: ${value}`).not.toMatch(/\d+(\.\d+)?m?s\b/);
+      expect(withoutTokens, `raw curve in: ${value}`).not.toMatch(/cubic-bezier/);
+    }
+    for (const name of [
+      "duration-press",
+      "duration-ui",
+      "duration-sentence",
+      "duration-enter",
+      "duration-sheet",
+      "duration-photo",
+      "duration-settle",
+      "ease-out",
+      "ease-standard",
+    ]) {
+      expect(tokenValue(name), `--${name} is not declared`).toBeDefined();
+    }
+    expect(tokenValue("duration-press")).toBe("100ms");
+    expect(tokenValue("duration-ui")).toBe("180ms");
+    expect(tokenValue("duration-enter")).toBe("320ms");
+    expect(tokenValue("duration-photo")).toBe("800ms");
+    expect(tokenValue("duration-sheet")).toBe("320ms");
+    expect(tokenValue("ease-out")).toBe("cubic-bezier(0.22, 1, 0.36, 1)");
+    expect(tokenValue("ease-standard")).toBe("cubic-bezier(0.2, 0, 0, 1)");
+  });
+
+  it("enters a screen as one block: opacity and an 8px rise, no blur, no per-child delay", () => {
+    expect(NIGHT_CSS).toMatch(
+      /@keyframes enter\s*\{[^}]*opacity:\s*0[^}]*translate3d\(0,\s*8px,\s*0\)/,
+    );
+    expect(NIGHT_CSS).toMatch(
+      /\.sd-main\s*\{[^}]*animation:\s*enter var\(--duration-enter\) var\(--ease-out\)/,
+    );
+    expect(NIGHT_CSS).not.toMatch(/@keyframes enter[^@]*blur/);
+  });
+
+  it("fades a new sentence in with opacity only", () => {
+    expect(NIGHT_CSS).toMatch(
+      /\.s-validate \.sd-main\s*\{[^}]*animation:\s*fade var\(--duration-sentence\)/,
+    );
+    expect(NIGHT_CSS).toMatch(
+      /@keyframes fade\s*\{\s*from\s*\{\s*opacity:\s*0;\s*\}\s*to\s*\{\s*opacity:\s*1;\s*\}\s*\}/,
+    );
+  });
+
+  it("settles the photograph once, only on the screens that hold still, never on sentences", () => {
+    expect(NIGHT_CSS).toMatch(/@keyframes settle\s*\{[^}]*scale\(1\.05\)[^}]*\}[^}]*scale\(1\)/);
+    const rule =
+      /((?:\.s-[a-z]+ \.sd-bgl\.on \.sd-pi,?\s*)+)\{[^}]*animation:\s*settle var\(--duration-settle\) var\(--ease-out\) both/.exec(
+        NIGHT_CSS,
+      );
+    expect(rule, "settle rule not found").not.toBeNull();
+    expect(rule![1]).not.toContain(".s-validate");
+    expect(rule![1]).toContain(".s-welcome");
+    expect(rule![1]).toContain(".s-done");
+    expect(NIGHT_CSS).not.toMatch(/settle[^;]*infinite/);
+  });
+
+  it("presses with scale(0.98), hovers with brightness only, never lifts", () => {
+    expect(NIGHT_CSS).not.toMatch(/translateY\(-/);
+    for (const control of [".sd-cta", ".sd-chip", ".sd-opt"]) {
+      expect(NIGHT_CSS).toMatch(
+        new RegExp(`${control.replace(".", "\\.")}:active\\s*\\{[^}]*scale\\(0\\.98\\)`),
+      );
+    }
+    expect(NIGHT_CSS).toMatch(/\.sd-cta:hover\s*\{[^}]*brightness\(1\.1\)/);
+  });
+
+  it("slides the consent sheet up from 24px on phones and scales it on desktop", () => {
+    expect(NIGHT_CSS).toMatch(/@keyframes sheet-up\s*\{[^}]*translate3d\(0,\s*24px,\s*0\)/);
+    expect(NIGHT_CSS).toMatch(
+      /\.sd-sheet\s*\{[^}]*animation:\s*sheet-up var\(--duration-sheet\) var\(--ease-out\)/,
+    );
+  });
+
+  it("pulses the skeleton gently", () => {
+    expect(NIGHT_CSS).toMatch(/@keyframes pulse\s*\{[\s\S]*?opacity:\s*0\.72/);
+    expect(NIGHT_CSS).toMatch(
+      /\.sd-sk\s*\{[^}]*animation:\s*pulse var\(--duration-pulse\) ease-in-out infinite/,
+    );
+  });
+
+  it("cuts every enter, sentence, sheet and settle animation in the lite tier", () => {
+    expect(NIGHT_CSS).toMatch(
+      /html\[data-lite\] \.sd \.sd-pi,[\s\S]*?html\[data-lite\] \.sd \.sd-main,[\s\S]*?html\[data-lite\] \.sd \.sd-sheet,[\s\S]*?html\[data-lite\] \.sd \.sd-scrim\s*\{[^}]*animation:\s*none/,
+    );
+  });
+
+  it("never runs a drift on the sentence screens", () => {
+    expect(NIGHT_CSS).not.toMatch(/\.s-validate[^{]*\.sd-pi\s*\{[^}]*animation:(?!\s*none)/);
   });
 
   it("keeps 100dvh fallbacks beside every 100vh and the short-screen rule", () => {
@@ -391,7 +501,7 @@ describe("lite tier and reduced transparency", () => {
     for (const rule of [
       /html\[data-lite\] \.sd-grain\s*\{[^}]*display:\s*none/,
       /html\[data-lite\] \.sd\.sd \.sd-main,\s*html\[data-lite\] \.sd\.sd \.sd-scrim\s*\{[^}]*backdrop-filter:\s*none/,
-      /html\[data-lite\] \.sd-bgl\.on \.sd-pi\s*\{[^}]*animation:\s*none/,
+      /html\[data-lite\] \.sd \.sd-bgl\.on \.sd-pi,[\s\S]*?\{[^}]*animation:\s*none/,
       /html\[data-lite\] \.sd-bgl,\s*html\[data-lite\] \.sd-scr\s*\{[^}]*transition:\s*none/,
       /@media \(prefers-reduced-transparency: reduce\)/,
     ]) {

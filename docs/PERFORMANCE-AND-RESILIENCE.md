@@ -18,7 +18,7 @@ auto-advance, its 400 ms confirm delay, and the 300 ms input guard, none of whic
 
 The response is saved at the moment Next is pressed. No timer holds it (the owner invariant "the save
 starts at submit time and is never held by a timer" holds). Then the prefetched next entry is revealed
-at once with the photograph cross-fade (instant under reduced motion) and the progress segment
+at once with an 800 ms photograph cross-fade and a 160 ms opacity-only sentence fade (instant under reduced motion) and the progress segment
 advances. The only timing left is what the screen does while the NEXT sentence has not arrived. It
 lives in `src/lib/validation/entry-advance.ts` and is asserted through the exported constants.
 
@@ -46,7 +46,7 @@ cancels).
 - The viewport declares `interactive-widget=resizes-content` so the pinned footer sits above the
   on-screen keyboard on Chrome for Android. iOS Safari handles the keyboard differently and must be
   checked on a real device.
-- Reduced motion: no cross-fade, no rise, no photograph drift, and the sentence swaps instantly. The
+- Reduced motion: no cross-fade, no enter rise, no photograph settle, and the sentence swaps instantly. The
   progress segment and count still change.
 
 ## 3. Presentation tiers
@@ -57,7 +57,7 @@ cancels).
 | Preloading        | Next scene only, after the current one has decoded and the browser is idle | None                                           | None                         |
 | Grain             | 128 px noise tile (11 KB PNG) at 0.14 opacity, no blend mode              | None                                           | None                         |
 | `backdrop-filter` | Large panels (welcome / thank-you / status) and the consent scrim only    | None (solid panels)                            | None                         |
-| Photograph drift  | Welcome, thank-you and status only                                        | None                                           | None                         |
+| Photograph settle | One-shot 2.4 s settle on welcome, thank-you and status only               | None                                           | None                         |
 | `will-change`     | Only while a cross-fade runs                                              | Never                                          | Never                        |
 
 Lite is chosen when any of these is true: `navigator.connection.saveData`, `effectiveType` in
@@ -117,7 +117,7 @@ Unit and DOM tests cover the logic; these need a person and a device.
 | iOS Safari                        | Safe areas (notch, home indicator), no focus zoom in text boxes, no pull-to-refresh mid-batch                                  |
 | Keyboard only                     | Space/Enter on a card only selects it; Tab to Next and press it; consent sheet traps focus and Esc closes                           |
 | Screen reader                     | "Sentence N of M" announced after each reveal; alert on save failure; focus never jumps                                        |
-| Reduced motion / transparency     | No fade, rise or drift; solid panels; progress still changes                                                                   |
+| Reduced motion / transparency     | No fade, rise or settle; solid panels; progress still changes                                                                   |
 | 200 % text zoom                   | Layout scrolls vertically, nothing clipped sideways                                                                            |
 | Landscape phone                   | Content scrolls; footer remains reachable                                                                                      |
 

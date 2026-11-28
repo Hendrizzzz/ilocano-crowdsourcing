@@ -29,7 +29,7 @@ export interface ButtonClassesOptions {
 const BASE =
   "inline-flex items-center justify-center gap-2 rounded-control border font-sans font-bold " +
   "tracking-tight transition-[transform,filter,background-color,border-color] " +
-  "duration-[--duration-base] ease-[--ease-soft] select-none " +
+  "duration-[--duration-ui] ease-[--ease-standard] select-none " +
   "disabled:pointer-events-none disabled:bg-ink-a16 disabled:text-ink-a70 disabled:shadow-none";
 
 const VARIANTS: Record<ButtonVariant, string> = {

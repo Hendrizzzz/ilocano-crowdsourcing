@@ -29,9 +29,8 @@ scoped to the public-flow root (`.sd`), so they cannot leak into the researcher 
 - **Type.** IBM Plex Sans 400/500/600/700 through `next/font` (`--font-sans`). Large, tight-tracked
   display type on the public screens; a moderate scale in the researcher area.
 - **Shape.** 18px controls, 16px fields, 20px list cards, 30px panels and sheet, pill chips.
-- **Motion.** One easing (`--ease-soft`). A 1.4s photograph cross-fade between scenes, a 1s entrance
-  rise, a slow drift on the welcome photograph, a pop on the selected level check. All are switched
-  off under `prefers-reduced-motion`. There is no drift on the sentence screens.
+- **Motion.** One restrained system, see the Motion section below: stillness by default, short, no
+  stagger, no bounce, no blur.
 - **Screens.** Welcome (level scale + "Agree and start" + consent link), the sentence screen
   (progress segments, sentence, three rating cards and a quiet "cannot confidently evaluate", an
   auto-growing correction box, optional translation boxes, a pinned footer), thank-you, and one
@@ -65,7 +64,7 @@ tokens named `paper*` keep their names for that reason and now hold dark values.
 | 3 | No gradients | **Gradients are allowed as scrims and vignette** over the photograph (`--gradient-*`), nowhere else |
 | 4 | No translucency / `backdrop-blur` on content | **Translucent glass panels with backdrop blur**, on the large panels and the consent scrim only; cards, chips and fields use solid semi-opaque surfaces |
 | 5 | Paper-grain overlay at 0.035 | A film-grain layer on the photograph: a pre-rendered 128 px noise tile (`public/grain.png`) at 0.14 opacity, no blend mode, absent in the lite tier |
-| 6 | Staggered entrance motion rejected; 100–180ms transitions only | A 1s staggered entrance rise and a 1.4s photograph cross-fade, all disabled under reduced motion |
+| 6 | Staggered entrance motion rejected; 100–180ms transitions only | One 320 ms block-level enter and an 800 ms photograph cross-fade; the earlier Ken Burns drift, 1 s staggered rise and pop bounce were removed; all disabled under reduced motion and in the lite tier |
 | 7 | Pill buttons rejected; 10px radius | Pill **chips**; 18px buttons; 30px panels |
 | 8 | Display type capped at 5rem, uppercase tracking labels, monospace metadata | Larger display type (up to 92px on the welcome headline); IBM Plex Sans only; no monospace role |
 | 9 | Archivo / Public Sans / JetBrains Mono | IBM Plex Sans only (the other families are removed) |
@@ -147,3 +146,30 @@ Correction rule (UI only): choosing "Correct but sounds unnatural" or "Incorrect
 correction box with the original sentence; Next is disabled until the trimmed text is non-empty and
 differs from the trimmed original (exact, case-sensitive), with the hint "Edit the sentence to
 continue." Server and domain validation are unchanged.
+
+## Motion
+
+Stillness by default. Motion only explains a state change, is short, never staggers, never blurs, never
+bounces, and never loops except the spinner and the skeleton pulse. The old Ken Burns drift (34 s
+infinite), the 1 s staggered rise (0.08 to 0.48 s delays), the 1.2 s brand fade, the icon pop bounce, the
+1.1 s progress fill and the translateY button lift were all removed.
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--duration-press` | 100 ms | A pressed control (`scale(0.98)`) |
+| `--duration-ui` | 180 ms | Selection, toggles, hover, enabled/disabled, scrim fade |
+| `--duration-sentence` | 160 ms | A new sentence appears (opacity only) |
+| `--duration-enter` | 320 ms | A screen's main block enters (opacity, 8 px rise) |
+| `--duration-sheet` | 320 ms | Consent sheet in (24 px slide on phones, `scale(0.98)` fade on desktop) |
+| `--duration-photo` | 800 ms | Backdrop cross-fade (`--ease-standard`) |
+| `--duration-settle` | 2400 ms | The one-shot photo settle, `scale(1.05)` to `1`, once |
+| `--duration-spin` / `--duration-pulse` | 800 ms / 1600 ms | The two permitted loops (pulse is opacity 1 to 0.72) |
+| `--ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` | Enter and exit |
+| `--ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | State change |
+
+Rules: the welcome, welcome-back, thank-you and status/error screens enter as ONE block (no per-child
+delay, static brand) and their photograph settles once; sentence screens have no photograph motion and the
+new sentence is replaced at once and only fades in over 160 ms; hover is brightness only; the focus ring
+appears without animation; closing the sheet is instant. `prefers-reduced-motion` and the lite tier cut
+every animation above (no settle, enter, sentence fade or sheet motion) and keep the non-motion cues
+(selected state, progress change). `tests/unit/design-system.test.ts` enforces all of this.

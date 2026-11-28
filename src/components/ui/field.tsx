@@ -103,7 +103,7 @@ export function Field({
 export function controlClasses({ invalid = false }: { invalid?: boolean } = {}): string {
   return cn(
     "w-full rounded-field border border-line bg-field px-4 py-3 text-body text-ink",
-    "transition-[box-shadow,border-color] duration-[--duration-fast] ease-[--ease-soft]",
+    "transition-[box-shadow,border-color] duration-[--duration-ui] ease-[--ease-standard]",
     "placeholder:text-ink-faint",
     "focus:border-ink-a85 focus:shadow-field-glow focus:outline-none",
     "disabled:cursor-not-allowed disabled:opacity-60",

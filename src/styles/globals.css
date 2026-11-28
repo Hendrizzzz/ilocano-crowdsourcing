@@ -201,13 +201,32 @@
     rgba(0, 0, 0, 0.5) 100%
   );
 
-  /* -- Motion --------------------------------------------------------------
-     One easing curve. The long durations belong to the photograph cross-fade and the entrance
-     rise; every one of them is switched off under `prefers-reduced-motion`. */
-  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
-  --duration-fast: 150ms;
-  --duration-base: 250ms;
-  --duration-fade: 1400ms;
+  /* -- Motion ---------------------------------------------------------------
+     One restrained system: stillness by default, motion only to explain a state change, short, no
+     stagger, no blur, no bounce, no loops except the spinner and the skeleton. Every one of these is
+     cut by `prefers-reduced-motion` and by the lite tier. Components use these tokens, never raw
+     durations or curves. */
+  /* a pressed control */
+  --duration-press: 100ms;
+  /* selection, toggles, hover, enabled/disabled, scrim fade */
+  --duration-ui: 180ms;
+  /* a new sentence appears (opacity only) */
+  --duration-sentence: 160ms;
+  /* a screen's main block entering */
+  --duration-enter: 320ms;
+  /* consent sheet in */
+  --duration-sheet: 320ms;
+  /* backdrop cross-fade */
+  --duration-photo: 800ms;
+  /* the one-shot photo settle */
+  --duration-settle: 2400ms;
+  /* the two permitted loops: spinner and skeleton pulse */
+  --duration-spin: 800ms;
+  --duration-pulse: 1600ms;
+  /* enter and exit */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* state change */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
   /* -- Spacing and breakpoints -------------------------------------------- */
   --spacing: 0.25rem;

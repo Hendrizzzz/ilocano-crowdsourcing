@@ -35,7 +35,8 @@ const FILE_FOR_SCENE: Readonly<Record<BackdropScene, string>> = {
 /** The hero photograph is composed with its subject right of centre. */
 const POSITION_FOR_FILE: Readonly<Record<string, string>> = { "hero-ridges": "60% 50%" };
 
-const FADE_MS = 1500;
+// Slightly longer than --duration-photo, so a layer is dropped only after its fade has finished.
+const FADE_MS = 900;
 /** Lite tier: one small width pair and a lower quality. */
 // 320 px asks for 1x/2x = 320/640, which Next snaps to its 384 and 640 widths: nothing above 640 px.
 const LITE_WIDTH = 320;
