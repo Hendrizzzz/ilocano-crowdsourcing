@@ -158,7 +158,7 @@ export const ENGLISH_COPY = {
   "validation.evaluation.cannot_evaluate": EVALUATION_CHOICES[3].label,
   "validation.evaluation.required": "Please choose an evaluation.",
   "validation.correction.label": "Correct sentence",
-  "validation.correction.hint": "Write the correct sentence to continue.",
+  "validation.correction.hint": "Edit the sentence to continue.",
   "validation.next": "Next",
   "validation.progress.label": "Sentence {position} of {total}",
   "validation.progress.count": "{position} of {total}",

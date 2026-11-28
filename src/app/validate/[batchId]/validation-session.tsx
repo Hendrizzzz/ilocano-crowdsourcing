@@ -33,7 +33,8 @@ import type { ValidationResponseInput } from "@/schemas/validation";
 import type { AllocatedEntry } from "@/schemas/batch";
 
 import { FinishedBatch } from "./finished-batch";
-import { ValidationForm, type ValidationFormProps } from "./validation-form";
+import { EntryForm } from "@/components/validation/entry-form";
+import type { ValidationFormProps } from "./validation-form";
 
 /**
  * ============================================================================
@@ -721,10 +722,10 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
       ) : null}
       {/* Kept mounted while a takeover screen shows, so a half-typed correction survives. */}
       <div className={takeover ? "hidden" : "contents"}>
-        <ValidationForm
+        <EntryForm
           key={view.entry.id}
           locale={locale}
-          datasetEntryId={view.entry.id}
+          entry={view.entry}
           onValidSubmit={handleValidSubmit}
           progress={{ position: view.position, total: view.total }}
           sentence={<EntryCard entry={view.entry} label={t("validate.entry.label")} />}

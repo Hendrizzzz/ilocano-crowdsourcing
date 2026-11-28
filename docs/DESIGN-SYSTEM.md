@@ -139,3 +139,8 @@ section 2 if it contradicts the earlier system, and run `pnpm run verify`.
 
 See `docs/PERFORMANCE-AND-RESILIENCE.md` for the entry-change timings, the input guard, the lite tier
 (and why its signals never leave the browser), safe areas and the manual test matrix.
+
+Correction rule (UI only): choosing "Correct but sounds unnatural" or "Incorrect" prefills the
+correction box with the original sentence; Next is disabled until the trimmed text is non-empty and
+differs from the trimmed original (exact, case-sensitive), with the hint "Edit the sentence to
+continue." Server and domain validation are unchanged.

@@ -36,6 +36,13 @@ export interface ValidationFormProps {
    */
   readonly inputGuard?: boolean;
   /**
+   * The entry's original Ilocano sentence. A rating that needs a correction prefills the box with
+   * it, and Next stays disabled until the trimmed text is non-empty and differs from it (exact,
+   * case-sensitive). A correction identical to the original is not a correction. UI rule only: the
+   * server and domain validation are unchanged.
+   */
+  readonly originalSentence?: string;
+  /**
    * A save that did not go through. `retrying` is a quiet notice (answering is never blocked);
    * `failed` shows the alert with "Try again" and a way back to the unsaved sentence. The
    * participant's answers are kept either way: the save queue holds the payloads.
@@ -91,6 +98,7 @@ export function ValidationForm({
   progress,
   sentence,
   inputGuard = false,
+  originalSentence,
   saveNotice,
 }: ValidationFormProps) {
   const t = translatorFor(locale);
@@ -116,7 +124,8 @@ export function ValidationForm({
 
   const needsCorrection = evaluation !== null && isCorrectionRequired(evaluation);
   const canTranslate = evaluation !== "cannot_evaluate";
-  const nextDisabled = needsCorrection && correction.trim().length === 0;
+  const unchanged = originalSentence !== undefined && correction.trim() === originalSentence.trim();
+  const nextDisabled = needsCorrection && (correction.trim().length === 0 || unchanged);
   // Keyboard and assistive-technology activation never auto-advances (WCAG 3.2.2): a visible
   // Next confirms instead.
   const showNext =
@@ -188,7 +197,10 @@ export function ValidationForm({
     setKeyboardActivated(!activationAutoAdvances(activation));
     setEvaluation(next);
     // A correction belongs to the two ratings that require one; it never follows a changed rating.
+    // Moving between those two keeps what was typed; arriving from another rating prefills the
+    // original sentence for the person to edit (no focus is moved).
     if (!isCorrectionRequired(next)) setCorrection("");
+    else if (!needsCorrection && originalSentence !== undefined) setCorrection(originalSentence);
     setFieldErrors({});
   }
 

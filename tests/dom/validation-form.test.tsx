@@ -8,12 +8,15 @@ import { mount, type Mounted } from "./support/dom-harness";
 let view: Mounted;
 let payloads: ValidationResponseInput[];
 
+const ORIGINAL = "Original Ilocano sentence.";
+
 function render(id = "D_1") {
   return (
     <ValidationForm
       locale="en"
       datasetEntryId={id}
       onValidSubmit={(payload) => payloads.push(payload)}
+      originalSentence={ORIGINAL}
     />
   );
 }
@@ -92,29 +95,58 @@ describe("night judgment form", () => {
     expect(payloads).toEqual([{ evaluation: "cannot_evaluate" }]);
   });
 
-  it.each([1, 2])("waits for Next and a non-blank correction for card %i", async (index) => {
-    await choose(index);
-    await waitQuick();
+  it.each([1, 2])(
+    "prefills the original and keeps Next disabled until edited (card %i)",
+    async (index) => {
+      await choose(index);
+      await waitQuick();
+      expect(payloads).toEqual([]);
+      expect(view.one<HTMLTextAreaElement>("textarea").value).toBe(ORIGINAL);
+      const next = button("Next")!;
+      expect(next.disabled).toBe(true);
+      expect(view.one('[role="status"]').textContent).toBe("Edit the sentence to continue.");
+      // Whitespace around the original is not an edit; neither is an empty box.
+      await typeText("correctedInstruction", `  ${ORIGINAL}  `);
+      expect(button("Next")!.disabled).toBe(true);
+      await typeText("correctedInstruction", "   ");
+      expect(button("Next")!.disabled).toBe(true);
+      expect(view.one('[role="status"]').textContent).toBe("Edit the sentence to continue.");
+      await typeText("correctedInstruction", "Mapan idiay parke.");
+      expect(button("Next")!.disabled).toBe(false);
+      await view.submitFormAndSettle(form());
+      expect(payloads).toEqual([
+        {
+          evaluation: EVALUATION_CHOICES[index]!.value,
+          correctedInstruction: "Mapan idiay parke.",
+        },
+      ]);
+    },
+  );
+
+  it("compares exactly: a case change counts as an edit", async () => {
+    await choose(2);
+    await typeText("correctedInstruction", ORIGINAL.toUpperCase());
+    expect(button("Next")!.disabled).toBe(false);
+  });
+
+  it("refuses to submit the unedited original even when the form is submitted directly", async () => {
+    await choose(2);
+    await view.submitFormAndSettle(form());
     expect(payloads).toEqual([]);
-    const next = button("Next")!;
-    expect(next.disabled).toBe(true);
-    expect(view.one('[role="status"]').textContent).toBe("Write the correct sentence to continue.");
-    await typeText("correctedInstruction", "   ");
+  });
+
+  it("respects the rule on the keyboard path too", async () => {
+    view.pressKeyboard(cards()[1]!);
+    await view.settle();
+    expect(view.one<HTMLTextAreaElement>("textarea").value).toBe(ORIGINAL);
     expect(button("Next")!.disabled).toBe(true);
     await typeText("correctedInstruction", "Mapan idiay parke.");
     expect(button("Next")!.disabled).toBe(false);
-    await view.submitFormAndSettle(form());
-    expect(payloads).toEqual([
-      { evaluation: EVALUATION_CHOICES[index]!.value, correctedInstruction: "Mapan idiay parke." },
-    ]);
   });
 
-  it("does not require the correction to differ from the original sentence", async () => {
-    // Identical corrections are valid in the domain schema, so the form adds no extra rule.
+  it("does not move focus into the prefilled box", async () => {
     await choose(2);
-    await typeText("correctedInstruction", "Same sentence.");
-    await view.submitFormAndSettle(form());
-    expect(payloads).toHaveLength(1);
+    expect(document.activeElement).not.toBe(view.one("textarea"));
   });
 
   it("drops a stale correction when the participant changes their rating", async () => {
@@ -131,6 +163,10 @@ describe("night judgment form", () => {
     await typeText("correctedInstruction", "Mapan idiay parke.");
     await choose(2);
     expect(view.one<HTMLTextAreaElement>("textarea").value).toBe("Mapan idiay parke.");
+    // Leaving for a rating with no correction and coming back prefills the original again.
+    await choose(0);
+    await choose(2);
+    expect(view.one<HTMLTextAreaElement>("textarea").value).toBe(ORIGINAL);
   });
 
   it("opens translation boxes and holds the quick save until Next", async () => {
