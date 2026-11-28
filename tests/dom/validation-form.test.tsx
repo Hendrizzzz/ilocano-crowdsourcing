@@ -174,6 +174,25 @@ describe("the correction rule", () => {
     },
   );
 
+  it.each([
+    ["a doubled internal space", "Original  Ilocano sentence."],
+    ["a tab", "Original\tIlocano sentence."],
+    ["a newline", "Original\nIlocano sentence."],
+    ["leading and trailing whitespace", "\n  Original Ilocano sentence.\t "],
+  ])("does not count %s as an edit, because the server flattens it back", async (_label, value) => {
+    await choose(2);
+    await typeText("correctedInstruction", value);
+    expect(next().disabled).toBe(true);
+    await pressNext();
+    expect(payloads).toEqual([]);
+  });
+
+  it("still counts a real word change that also has odd spacing", async () => {
+    await choose(2);
+    await typeText("correctedInstruction", "Original  Ilocano   phrase.");
+    expect(next().disabled).toBe(false);
+  });
+
   it("compares exactly: a case change counts as an edit", async () => {
     await choose(2);
     await typeText("correctedInstruction", ORIGINAL.toUpperCase());

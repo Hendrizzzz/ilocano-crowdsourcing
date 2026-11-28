@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { BatchProgress } from "@/components/ui/progress";
 import { RatingCards } from "@/components/validation/rating-cards";
+import { normalizeResearchText } from "@/lib/domain/text";
 import { isCorrectionRequired } from "@/lib/domain/validation-response";
 import type { InterfaceLocale } from "@/lib/domain/locale";
 import { EVALUATION_LABEL_KEYS, translatorFor } from "@/lib/i18n/copy";
@@ -106,7 +107,11 @@ export function ValidationForm({
 
   const needsCorrection = evaluation !== null && isCorrectionRequired(evaluation);
   const canTranslate = evaluation !== "cannot_evaluate";
-  const unchanged = originalSentence !== undefined && correction.trim() === originalSentence.trim();
+  // The SAME normalisation the server applies before storing (trim and collapse every run of
+  // whitespace, case kept), so an edit the server would flatten back to the original does not count.
+  const unchanged =
+    originalSentence !== undefined &&
+    normalizeResearchText(correction) === normalizeResearchText(originalSentence);
   // Next is always there and is really disabled until the answer is valid: a rating is chosen
   // and, where a correction is required, it has been edited to differ from the original.
   const nextDisabled =
