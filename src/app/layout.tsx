@@ -35,6 +35,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  // Draw under the notch and home indicator; the screens pad themselves with env(safe-area-inset-*).
+  viewportFit: "cover",
   // Pinch-zoom stays enabled: disabling it would fail WCAG 1.4.4.
   maximumScale: 5,
   themeColor: "#07090d",

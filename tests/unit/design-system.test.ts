@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -113,7 +113,7 @@ describe("the stylesheets hold no raw colour, radius or shadow outside the token
   it("every var() the night stylesheet reads is declared in the @theme block", () => {
     const declared = new Set([...GLOBALS_CSS.matchAll(/^\s*(--[a-z0-9-]+):/gm)].map((m) => m[1]));
     const used = new Set([...NIGHT_CSS.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!));
-    const local = new Set(["--sd-tone"]);
+    const local = new Set(["--sd-tone", "--sa-t", "--sa-r", "--sa-b", "--sa-l"]);
     const missing = [...used].filter((name) => !declared.has(name) && !local.has(name));
     expect(missing).toEqual([]);
   });
@@ -338,5 +338,74 @@ describe("the old system is gone", () => {
   it("has no brutalist tokens, grain overlay or monospace role left", () => {
     expect(GLOBALS_CSS).not.toMatch(/shadow-brutal|--font-mono|paper-grain|--color-answer-/);
     expect(NIGHT_CSS).not.toMatch(/shadow-brutal|paper-grain/);
+  });
+});
+
+describe("touch, viewport and platform details", () => {
+  it("removes the tap delay and tap flash on every interactive control", () => {
+    expect(NIGHT_CSS).toMatch(
+      /\.sd button,[\s\S]*?\.sd textarea[\s\S]*?\{[^}]*touch-action:\s*manipulation/,
+    );
+    expect(NIGHT_CSS).toMatch(/-webkit-tap-highlight-color:\s*transparent/);
+  });
+
+  it("pads the brand row, panels, pinned footer area and sheet with the safe-area insets", () => {
+    for (const side of ["t", "r", "b", "l"]) {
+      expect(NIGHT_CSS).toContain(`--sa-${side}: env(safe-area-inset-`);
+    }
+    expect(NIGHT_CSS).toMatch(/\.sd-top\s*\{[^}]*var\(--sa-t\)/);
+    expect(NIGHT_CSS).toMatch(/\.sd-main\s*\{[^}]*var\(--sa-b\)/);
+    expect(NIGHT_CSS).toMatch(/\.sd-sheetfoot\s*\{[^}]*var\(--sa-b\)/);
+    expect(LAYOUT_TSX).toMatch(/viewportFit:\s*"cover"/);
+  });
+
+  it("contains overscroll on the validation screens so a pull cannot reload mid-batch", () => {
+    expect(NIGHT_CSS).toMatch(/\.s-validate,[\s\S]*?overscroll-behavior-y:\s*contain/);
+    expect(NIGHT_CSS).toMatch(/html:has\(\.s-validate\)\s*\{[^}]*overscroll-behavior-y:\s*contain/);
+  });
+
+  it("keeps pinch-zoom enabled", () => {
+    expect(LAYOUT_TSX).toMatch(/maximumScale:\s*5/);
+    expect(LAYOUT_TSX).not.toMatch(/userScalable:\s*false/);
+  });
+});
+
+describe("lite tier and reduced transparency", () => {
+  it("keeps backdrop-filter to the large panels and the consent scrim only", () => {
+    const blurs = [...NIGHT_CSS.matchAll(/([^{}]+)\{[^}]*backdrop-filter:\s*blur/g)].map((m) =>
+      m[1]!.trim(),
+    );
+    expect(blurs).toHaveLength(2);
+    expect(blurs.join(" ")).toMatch(/\.sd-main/);
+    expect(blurs.join(" ")).toMatch(/\.sd-scrim/);
+  });
+
+  it("replaces the SVG grain filter with a pre-rendered tile of under 20 KB", () => {
+    expect(NIGHT_CSS).toMatch(/\.sd-grain\s*\{[^}]*background-image:\s*url\("\/grain\.png"\)/);
+    expect(NIGHT_CSS).not.toMatch(/mix-blend-mode/);
+    expect(statSync(resolve(ROOT, "public/grain.png")).size).toBeLessThan(20 * 1024);
+    expect(read("src/components/night/backdrop.tsx")).not.toMatch(/feTurbulence/);
+  });
+
+  it("switches off grain, blur, drift and cross-fade in the lite tier and for reduced transparency", () => {
+    for (const rule of [
+      /html\[data-lite\] \.sd-grain\s*\{[^}]*display:\s*none/,
+      /html\[data-lite\] \.sd-main,\s*html\[data-lite\] \.sd-scrim\s*\{[^}]*backdrop-filter:\s*none/,
+      /html\[data-lite\] \.sd-bgl\.on \.sd-pi\s*\{[^}]*animation:\s*none/,
+      /html\[data-lite\] \.sd-bgl,\s*html\[data-lite\] \.sd-scr\s*\{[^}]*transition:\s*none/,
+      /@media \(prefers-reduced-transparency: reduce\)/,
+    ]) {
+      expect(NIGHT_CSS).toMatch(rule);
+    }
+  });
+
+  it("uses will-change only while the cross-fade runs", () => {
+    expect(NIGHT_CSS.match(/will-change/g) ?? []).toHaveLength(1);
+    expect(NIGHT_CSS).toMatch(/\.sd-bgs\.fading \.sd-bgl\s*\{[^}]*will-change:\s*opacity/);
+  });
+
+  it("allows the two image qualities the backdrop requests, and no inline script is needed", () => {
+    expect(read("next.config.ts")).toMatch(/qualities:\s*\[40,\s*75\]/);
+    expect(read("next.config.ts")).toMatch(/script-src 'self' 'unsafe-inline'/);
   });
 });
