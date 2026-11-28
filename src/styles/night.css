@@ -609,9 +609,20 @@ fieldset {
 }
 .sd-ta,
 .sd-in {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-ink-a35) transparent;
   overflow-wrap: anywhere;
+}
+/* scrollbar-width switches the webkit styling off (and Chromium on Windows then draws arrow
+   buttons), so it is only used where ::-webkit-scrollbar is unsupported. */
+@supports not selector(::-webkit-scrollbar) {
+  .sd-ta,
+  .sd-in {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-ink-a35) transparent;
+  }
+  .sd-sbody {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-sheet-scroll) transparent;
+  }
 }
 .sd-ta::-webkit-scrollbar {
   width: 6px;
@@ -779,8 +790,6 @@ fieldset {
   min-height: 0;
   overflow-y: auto;
   padding-right: 14px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-sheet-scroll) transparent;
 }
 .sd-sbody::-webkit-scrollbar {
   width: 6px;
@@ -1287,4 +1296,31 @@ fieldset {
 
 .sd-main.sd-prose {
   padding-top: 96px;
+}
+
+/* Thumb zone: spare height on the sentence screen opens between the sentence and the answers. */
+.sd-body > fieldset,
+.sd-body > .sd-opts {
+  margin-top: auto;
+}
+
+/* System messages (status, preparing, could not save) are smaller than the hero headings. */
+.sd-hd h1.st,
+.sd-hd h2.st {
+  font-size: 30px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.sd-hd .sd-sub.st {
+  font-size: 16px;
+  margin-top: 12px;
+}
+@container (min-width: 720px) {
+  .sd-hd h1.st,
+  .sd-hd h2.st {
+    font-size: 44px;
+  }
+  .sd-hd .sd-sub.st {
+    font-size: 20px;
+  }
 }

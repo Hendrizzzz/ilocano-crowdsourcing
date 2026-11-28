@@ -789,8 +789,8 @@ export function SaveError({
   return (
     <div className="sd-main" role="alert">
       <div className="sd-hd">
-        <h2>{t("validation.failure.title")}</h2>
-        <p className="sd-sub">{message}</p>
+        <h2 className="st">{t("validation.failure.title")}</h2>
+        <p className="sd-sub st">{message}</p>
       </div>
       <div className="sd-acts">
         {retryable ? (

@@ -35,8 +35,8 @@ export function StatusScreen({
       <div className="sd-main" role={alert ? "alert" : undefined}>
         <div className="sd-hd">
           {kicker ? <p className="sd-kick">{kicker}</p> : null}
-          <Heading>{title}</Heading>
-          {body ? <p className="sd-sub">{body}</p> : null}
+          <Heading className="st">{title}</Heading>
+          {body ? <p className="sd-sub st">{body}</p> : null}
         </div>
         {action ? <div className="sd-acts">{action}</div> : null}
       </div>

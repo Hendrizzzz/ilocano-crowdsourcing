@@ -125,7 +125,13 @@ section 2 if it contradicts the earlier system, and run `pnpm run verify`.
   Escape closes it, Tab stays inside it, the stage behind it is `inert`, and focus returns to the
   link that opened it.
 - One global `:focus-visible` ring (2px, offset 3px, light) on every focusable element.
-- Page scrollbars are hidden; thin scrollbars exist only inside text boxes and the consent sheet.
+- Page scrollbars are hidden; 6px styled scrollbars (no arrow buttons) exist only inside text boxes
+  and the consent sheet. `scrollbar-width` is used only in an `@supports not selector(::-webkit-scrollbar)`
+  fallback, because it switches the webkit styling off and Windows Chromium then draws arrows.
+- Thumb zone: on the sentence screen spare height opens between the sentence and the rating cards
+  (`margin-top: auto` on the group), so answers sit low; the loading skeleton does the same.
+- System messages (status, preparing, "Could not save.") use a 30px heading and 16px body on phone,
+  44px and 20px from the 720px container width; Welcome, Welcome back and Thank you stay large.
 - `100dvh` fallbacks beside every `100vh`, and the `max-height: 560px` short-screen rules.
 - `prefers-reduced-motion` switches off every animation and shortens every transition.
 - Quick-rating auto-advance waits 420ms and is cancelled by choosing another card or opening the

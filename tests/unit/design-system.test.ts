@@ -302,8 +302,35 @@ describe("motion, focus and viewport rules", () => {
 
   it("hides the page scrollbar and thins it only inside text boxes and the consent sheet", () => {
     expect(NIGHT_CSS).toMatch(/html,\s*body,\s*\.sd,\s*\.sd-body\s*\{[^}]*scrollbar-width:\s*none/);
-    expect(NIGHT_CSS).toMatch(/\.sd-ta,\s*\.sd-in\s*\{[^}]*scrollbar-width:\s*thin/);
-    expect(NIGHT_CSS).toMatch(/\.sd-sbody\s*\{[^}]*scrollbar-width:\s*thin/);
+    // `scrollbar-width` disables the webkit styling (and Windows Chromium then draws arrow
+    // buttons), so it may appear only inside the fallback @supports block.
+    const fallback =
+      /@supports not selector\(::-webkit-scrollbar\)\s*\{([\s\S]*?)\n\}/.exec(NIGHT_CSS)?.[1] ?? "";
+    expect(fallback).toMatch(/\.sd-ta[\s\S]*scrollbar-width:\s*thin/);
+    expect(fallback).toMatch(/\.sd-sbody[\s\S]*scrollbar-width:\s*thin/);
+    const outside = NIGHT_CSS.replace(fallback, "");
+    expect(outside.match(/scrollbar-width:\s*thin/g) ?? []).toHaveLength(0);
+    for (const target of [String.raw`\.sd-ta`, String.raw`\.sd-sbody`]) {
+      expect(NIGHT_CSS).toMatch(
+        new RegExp(target + String.raw`::-webkit-scrollbar-button\s*\{[^}]*display:\s*none`),
+      );
+      expect(NIGHT_CSS).toMatch(
+        new RegExp(target + String.raw`::-webkit-scrollbar\s*\{[^}]*width:\s*6px`),
+      );
+    }
+  });
+
+  it("puts spare height above the answers and keeps system headings smaller than the hero", () => {
+    expect(NIGHT_CSS).toMatch(
+      /\.sd-body > fieldset,\s*\.sd-body > \.sd-opts\s*\{[^}]*margin-top:\s*auto/,
+    );
+    expect(NIGHT_CSS).toMatch(
+      /\.sd-hd h1\.st,\s*\.sd-hd h2\.st\s*\{[^}]*font-size:\s*30px[^}]*line-height:\s*1\.15/,
+    );
+    expect(NIGHT_CSS).toMatch(/\.sd-hd \.sd-sub\.st\s*\{[^}]*font-size:\s*16px/);
+    expect(NIGHT_CSS).toMatch(
+      /min-width:\s*720px\)\s*\{\s*\.sd-hd h1\.st,\s*\.sd-hd h2\.st\s*\{[^}]*font-size:\s*44px/,
+    );
   });
 });
 

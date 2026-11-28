@@ -210,7 +210,7 @@ export function StartBatch({ locale }: StartBatchProps) {
         <StageScreen screen="preparing" scene="hero" />
         <div className="sd-main" role="status">
           <div className="sd-hd">
-            <h2>{t("validateStart.working")}</h2>
+            <h2 className="st">{t("validateStart.working")}</h2>
           </div>
           <div>
             <span className="sd-spin" aria-hidden="true" />
