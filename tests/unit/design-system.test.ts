@@ -390,7 +390,7 @@ describe("lite tier and reduced transparency", () => {
   it("switches off grain, blur, drift and cross-fade in the lite tier and for reduced transparency", () => {
     for (const rule of [
       /html\[data-lite\] \.sd-grain\s*\{[^}]*display:\s*none/,
-      /html\[data-lite\] \.sd-main,\s*html\[data-lite\] \.sd-scrim\s*\{[^}]*backdrop-filter:\s*none/,
+      /html\[data-lite\] \.sd\.sd \.sd-main,\s*html\[data-lite\] \.sd\.sd \.sd-scrim\s*\{[^}]*backdrop-filter:\s*none/,
       /html\[data-lite\] \.sd-bgl\.on \.sd-pi\s*\{[^}]*animation:\s*none/,
       /html\[data-lite\] \.sd-bgl,\s*html\[data-lite\] \.sd-scr\s*\{[^}]*transition:\s*none/,
       /@media \(prefers-reduced-transparency: reduce\)/,
@@ -407,5 +407,64 @@ describe("lite tier and reduced transparency", () => {
   it("allows the two image qualities the backdrop requests, and no inline script is needed", () => {
     expect(read("next.config.ts")).toMatch(/qualities:\s*\[40,\s*75\]/);
     expect(read("next.config.ts")).toMatch(/script-src 'self' 'unsafe-inline'/);
+  });
+});
+
+describe("no glass surface keeps its blur under lite or reduced transparency", () => {
+  /** CSS specificity as [ids, classes/attributes/pseudo-classes, elements] packed into a number. */
+  function specificity(selector: string): number {
+    const text = selector.replace(/::?[a-z-]+\([^)]*\)/g, "").trim();
+    const ids = (text.match(/#[\w-]+/g) ?? []).length;
+    const classes = (text.match(/\.[\w-]+|\[[^\]]*\]|:[a-z-]+/g) ?? []).length;
+    const elements = (text.replace(/\[[^\]]*\]/g, "").match(/(^|[\s>+~])[a-z][\w-]*/g) ?? [])
+      .length;
+    return ids * 10_000 + classes * 100 + elements;
+  }
+
+  const rules = [...NIGHT_CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+    selectors: m[1]!.split(",").map((x) => x.trim()),
+    body: m[2]!,
+  }));
+  const blurSelectors = rules
+    .filter((r) => /backdrop-filter:\s*blur/.test(r.body))
+    .flatMap((r) => r.selectors);
+  const noneRules = rules.filter((r) => /backdrop-filter:\s*none/.test(r.body));
+  const lastCompound = (selector: string) => selector.split(/\s+/).pop()!;
+
+  it("finds the glass surfaces: welcome, done, status (done), error and the consent scrim", () => {
+    expect(new Set(blurSelectors)).toEqual(
+      new Set([
+        ".s-welcome .sd-main",
+        ".s-done .sd-main",
+        ".s-end .sd-main",
+        ".s-error .sd-main",
+        ".sd-scrim",
+      ]),
+    );
+  });
+
+  it.each([
+    ["the lite tier", (selector: string) => selector.startsWith("html[data-lite]")],
+    [
+      "prefers-reduced-transparency",
+      (selector: string) =>
+        !selector.startsWith("html[data-lite]") && selector.startsWith(".sd.sd"),
+    ],
+  ])("%s out-specifies every blurred surface with a backdrop-filter: none rule", (_name, pick) => {
+    const overriding = noneRules.flatMap((r) => r.selectors).filter(pick);
+    expect(overriding.length).toBeGreaterThan(0);
+    for (const blurred of blurSelectors) {
+      const beaten = overriding.some(
+        (none) =>
+          lastCompound(none) === lastCompound(blurred) && specificity(none) > specificity(blurred),
+      );
+      expect(beaten, `${blurred} keeps its blur`).toBe(true);
+    }
+  });
+
+  it("only draws a solid panel behind the narrow-layout glass, not the desktop title card", () => {
+    expect(NIGHT_CSS).toMatch(
+      /@container \(max-width: 719px\)\s*\{[\s\S]*?\.s-welcome \.sd-main[\s\S]*?--color-panel-solid/,
+    );
   });
 });

@@ -328,11 +328,6 @@ fieldset {
   flex-direction: column;
   gap: 12px;
 }
-.sd-lnk::after {
-  content: "";
-  position: absolute;
-  inset: -14px -10px;
-}
 .sd-fine {
   margin: 0;
   font-size: 13px;
@@ -343,11 +338,14 @@ fieldset {
 .sd-fine .sd-lnk {
   font-weight: 600;
 }
+/* The padding makes the box at least 44 px tall; the negative margin cancels it in the layout. */
 .sd-lnk {
   position: relative;
+  display: inline-block;
   background: none;
   border: 0;
-  padding: 0;
+  padding: 14px 6px;
+  margin: -14px -6px;
   font-size: inherit;
   font-weight: 700;
   color: var(--color-ink);
@@ -488,7 +486,9 @@ fieldset {
   background: none;
   border: 0;
   padding: 0;
-  min-height: 36px;
+  /* At least 44x44 for touch; the label keeps its look. */
+  min-height: 44px;
+  min-width: 44px;
   font-size: 15px;
   font-weight: 600;
   color: var(--color-link-soft);
@@ -941,6 +941,7 @@ fieldset {
     max-width: 1040px;
     height: auto;
     max-height: 100vh;
+    max-height: 100dvh;
     flex: none;
     padding: 0 48px 18px;
     text-align: center;
@@ -948,6 +949,7 @@ fieldset {
   }
   .s-validate .sd-stage {
     height: 100vh;
+    height: 100dvh;
   }
   .s-validate .sd-body {
     flex: 0 1 auto;
@@ -1044,22 +1046,8 @@ fieldset {
   .sd {
     overflow-y: auto;
   }
-  .s-validate .sd-stage {
-    height: auto;
-    min-height: 100dvh;
-  }
-  .s-validate .sd-main {
-    height: auto;
-    max-height: none;
-  }
-  .sd-body {
-    overflow: visible;
-  }
-  .sd-foot {
-    position: sticky;
-    bottom: 0;
-    background: var(--color-foot);
-  }
+  /* The sentence screen keeps its app-shell structure in short viewports (fixed-height stage,
+     scrolling body, pinned footer), so Next stays reachable without scrolling the page. */
   .s-welcome .sd-main,
   .s-done .sd-main,
   .s-end .sd-main,
@@ -1329,16 +1317,21 @@ fieldset {
 
 /* Lite tier (set from the tier probe) and reduced transparency: solid panels, no blur, no drift,
    no cross-fade, no grain. Same flow and timings otherwise. */
-html[data-lite] .sd-main,
-html[data-lite] .sd-scrim {
+/* The doubled `.sd.sd` raises specificity above the per-screen panel rules (`.s-welcome .sd-main`
+   and friends), so no glass surface keeps its blur in either mode. */
+html[data-lite] .sd.sd .sd-main,
+html[data-lite] .sd.sd .sd-scrim {
   backdrop-filter: none;
 }
-html[data-lite] .s-welcome .sd-main,
-html[data-lite] .s-done .sd-main,
-html[data-lite] .s-error .sd-main {
-  background: var(--color-panel-solid);
+@container (max-width: 719px) {
+  html[data-lite] .sd.sd.s-welcome .sd-main,
+  html[data-lite] .sd.sd.s-done .sd-main,
+  html[data-lite] .sd.sd.s-end .sd-main,
+  html[data-lite] .sd.sd.s-error .sd-main {
+    background: var(--color-panel-solid);
+  }
 }
-html[data-lite] .sd-scrim {
+html[data-lite] .sd .sd-scrim {
   background: var(--color-scrim-solid);
 }
 html[data-lite] .sd-bgl.on .sd-pi {
@@ -1352,16 +1345,19 @@ html[data-lite] .sd-grain {
   display: none;
 }
 @media (prefers-reduced-transparency: reduce) {
-  .sd-main,
-  .sd-scrim {
+  .sd.sd .sd-main,
+  .sd.sd .sd-scrim {
     backdrop-filter: none;
   }
-  .s-welcome .sd-main,
-  .s-done .sd-main,
-  .s-error .sd-main {
-    background: var(--color-panel-solid);
+  @container (max-width: 719px) {
+    .sd.sd.s-welcome .sd-main,
+    .sd.sd.s-done .sd-main,
+    .sd.sd.s-end .sd-main,
+    .sd.sd.s-error .sd-main {
+      background: var(--color-panel-solid);
+    }
   }
-  .sd-scrim {
+  .sd .sd-scrim {
     background: var(--color-scrim-solid);
   }
 }
