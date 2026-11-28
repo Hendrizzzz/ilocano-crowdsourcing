@@ -214,7 +214,7 @@ every animation above (no settle, enter, sentence fade or sheet motion) and keep
   prefill is not a draft, so it is simply prefilled again.
 - **The effort moment.** When a sentence is completed with extra effort the just-finished progress segment
   sweeps (the 700 ms glint) and swells once (`scaleY` to 2.6 at 40% of 600 ms), and for about 2.2 s the
-  "n of N" text fades out and a short thanks line replaces it, right-aligned. Plain sentences get no
+  a short thanks line fades in just below the progress row, right-aligned (never over the bars; the count stays). Plain sentences get no
   moment. The kind is decided by `effortKind` in `src/lib/validation/effort.ts`:
   - `tr` if either translation box has text (whatever the rating);
   - `fx` if the submitted correction truly differs from the original sentence (trimmed, with the server's

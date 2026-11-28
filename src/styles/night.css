@@ -135,30 +135,6 @@ body::-webkit-scrollbar,
     transform: scaleY(2.6);
   }
 }
-@keyframes cntA {
-  0% {
-    opacity: 1;
-  }
-  12%,
-  86% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-@keyframes cntB {
-  0% {
-    opacity: 1;
-  }
-  12%,
-  86% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
 @keyframes thxA {
   0% {
     opacity: 0;
@@ -1745,7 +1721,7 @@ html[data-lite] .sd .sd-brand i {
 }
 
 /* THE EFFORT MOMENT (neutral to the rating): the just-finished bar sweeps and swells once, and the
-   counter briefly reads a thanks line (about 2.2 s), then returns. Alternating A/B classes use the
+   thanks line fades in just below the progress row, never over it (about 2.2 s), then returns. Alternating A/B classes use the
    same keyframes so back-to-back moments restart. The line is visual only (aria-hidden). */
 .sd-cnt {
   position: relative;
@@ -1756,8 +1732,9 @@ html[data-lite] .sd .sd-brand i {
 .sd-cnt .t {
   position: absolute;
   right: 0;
-  top: 0;
+  top: calc(100% + 10px);
   white-space: nowrap;
+  font-size: 13px;
   color: var(--color-nudge);
   opacity: 0;
   pointer-events: none;
@@ -1765,14 +1742,8 @@ html[data-lite] .sd .sd-brand i {
 .sd-cnt.fx .t {
   color: var(--color-nudge-fix);
 }
-.sd-cnt.thx-a .n {
-  animation: cntA var(--duration-thanks) var(--ease-standard) both;
-}
 .sd-cnt.thx-a .t {
   animation: thxA var(--duration-thanks) var(--ease-standard) both;
-}
-.sd-cnt.thx-b .n {
-  animation: cntB var(--duration-thanks) var(--ease-standard) both;
 }
 .sd-cnt.thx-b .t {
   animation: thxB var(--duration-thanks) var(--ease-standard) both;
