@@ -205,7 +205,9 @@ every animation above (no settle, enter, sentence fade or sheet motion) and keep
 ### The quiet option, unselecting, and effort acknowledgement
 
 - **Cannot confidently evaluate** is a compact centred pill (auto width, 44 px tall, grey border and tint,
-  no halo and no full-width bar). Its check badge is inline and appears only when selected.
+  no halo and no full-width bar) with ONE outline: the "?" is a bare 18 px glyph with no ring, circle or
+  background. When selected the "?" is hidden and the check badge takes its place on the left (padding 14 px
+  left, 20 px right).
 - **Tapping the selected rating unselects it**: `aria-pressed` goes off, `has-sel` is removed and Next is
   disabled again. A typed correction draft is kept (hidden) and restored when a correction rating
   (unnatural or incorrect) is chosen again; the must-differ rule still applies to it. An untouched
@@ -216,3 +218,8 @@ every animation above (no settle, enter, sentence fade or sheet motion) and keep
   or to Incorrect. The thank-you line reads "N sentences rated · M translated" only when M is above zero.
   There are no correction counts, no leaderboard and no streaks. Reduced motion and the lite tier show no
   glint.
+- **Add translation is a toggle.** The link stays visible while the boxes are open (`aria-expanded`, white
+  text when open). Pressing it while both boxes are blank closes them and focus stays on the link; if either
+  box has text nothing destructive happens (boxes stay open, text kept). Escape inside a blank box closes
+  both and returns focus to the link. There is no "Hide translation" button. Closing unmounts the boxes
+  (the reveal animation is mount-only); blank boxes are never sent.

@@ -848,7 +848,7 @@ fieldset {
   justify-content: center;
   justify-self: center;
   width: auto;
-  padding: 0 20px 0 12px;
+  padding: 0 20px 0 14px;
   gap: 10px;
 }
 .sd-opt.skip .sd-ic {
@@ -1653,4 +1653,30 @@ html[data-lite] .sd .sd-seg.glint::before,
 html[data-lite] .sd .sd-route *,
 html[data-lite] .sd .sd-brand i {
   animation: none;
+}
+
+/* TRANSLATION TOGGLE: the same link opens, and (while both boxes are blank) closes, the boxes. */
+.sd-tgl[aria-expanded="true"] {
+  color: var(--color-on-accent);
+}
+
+/* SKIP PILL (last, so it wins over the earlier pill sizing): ONE outline only. The "?" is a bare glyph (no inner ring, no circle, no background);
+   when selected it is hidden and the check badge takes its place on the left. */
+.sd-opt.skip .sd-ic,
+.sd-opt.skip.on .sd-ic {
+  width: 20px;
+  height: 20px;
+  background: none;
+  box-shadow: none;
+}
+.sd-opt.skip .sd-ic svg {
+  width: 18px;
+  height: 18px;
+}
+.sd-opt.skip.on .sd-ic {
+  display: none;
+}
+.sd-opt.skip .sd-chk {
+  order: -1;
+  margin: 0;
 }

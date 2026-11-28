@@ -376,6 +376,65 @@ describe("optional translations", () => {
   });
 });
 
+describe("Add translation is a toggle", () => {
+  function toggle() {
+    return button("Add translation")!;
+  }
+  async function escape(target: Element) {
+    view.dispatch(target, new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await view.settle();
+  }
+
+  it("stays visible while the boxes are open, with aria-expanded following it", async () => {
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    await view.pressAndSettle(toggle());
+    expect(view.all("textarea")).toHaveLength(2);
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("closes the boxes when pressed again while both are blank, focus staying on the link", async () => {
+    await view.pressAndSettle(toggle());
+    toggle().focus();
+    await view.pressAndSettle(toggle());
+    expect(view.all("textarea")).toHaveLength(0);
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(toggle());
+    await choose(0);
+    await pressNext();
+    expect(payloads).toEqual([{ evaluation: "correct_natural" }]);
+  });
+
+  it("does nothing destructive when either box has text", async () => {
+    await view.pressAndSettle(toggle());
+    await typeText("filipinoTranslation", "Pumunta sa parke.");
+    await view.pressAndSettle(toggle());
+    expect(view.all("textarea")).toHaveLength(2);
+    expect(view.one<HTMLTextAreaElement>('textarea[name="filipinoTranslation"]').value).toBe(
+      "Pumunta sa parke.",
+    );
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("closes on Escape inside a blank box and returns focus to the link", async () => {
+    await view.pressAndSettle(toggle());
+    await escape(view.one('textarea[name="englishTranslation"]'));
+    expect(view.all("textarea")).toHaveLength(0);
+    expect(document.activeElement).toBe(toggle());
+  });
+
+  it("keeps the boxes on Escape when one has text, and never sends a blank box", async () => {
+    await view.pressAndSettle(toggle());
+    await typeText("englishTranslation", "Go to the park.");
+    await escape(view.one('textarea[name="englishTranslation"]'));
+    expect(view.all("textarea")).toHaveLength(2);
+    await choose(0);
+    await pressNext();
+    expect(payloads).toEqual([
+      { evaluation: "correct_natural", englishTranslation: "Go to the park." },
+    ]);
+  });
+});
+
 describe("a new entry starts empty", () => {
   it("resets rating, correction and boxes, and releases the single-flight latch", async () => {
     await choose(2);

@@ -677,7 +677,7 @@ describe("layout stability, reveals and the thank-you route", () => {
 describe("the quiet option and the effort acknowledgement", () => {
   it("makes cannot-evaluate a compact centred pill with an inline badge shown only when selected", () => {
     expect(NIGHT_CSS).toMatch(
-      /\.sd-opt\.skip\s*\{[^}]*justify-self:\s*center[^}]*width:\s*auto[^}]*padding:\s*0 20px 0 12px/,
+      /\.sd-opt\.skip\s*\{[^}]*justify-self:\s*center[^}]*width:\s*auto[^}]*padding:\s*0 20px 0 14px/,
     );
     expect(NIGHT_CSS).toMatch(/\.sd-opt\.skip\s*\{[^}]*min-height:\s*44px/);
     expect(NIGHT_CSS).toMatch(
@@ -686,6 +686,23 @@ describe("the quiet option and the effort acknowledgement", () => {
     expect(NIGHT_CSS).toMatch(/\.sd-opt\.skip\.on \.sd-chk\s*\{[^}]*display:\s*flex/);
     expect(NIGHT_CSS).toMatch(
       /\.sd-opt\.on\.skip\s*\{[^}]*--color-tone-skip-tint[^}]*box-shadow:\s*none/,
+    );
+  });
+
+  it("has ONE outline: the question mark is a bare glyph, and the badge replaces it when selected", () => {
+    const tail = NIGHT_CSS.slice(NIGHT_CSS.lastIndexOf(".sd-tgl[aria-expanded"));
+    expect(tail).toMatch(
+      /\.sd-opt\.skip \.sd-ic,\s*\.sd-opt\.skip\.on \.sd-ic\s*\{[^}]*width:\s*20px[^}]*background:\s*none[^}]*box-shadow:\s*none/,
+    );
+    expect(tail).toMatch(/\.sd-opt\.skip \.sd-ic svg\s*\{[^}]*width:\s*18px/);
+    expect(tail).toMatch(/\.sd-opt\.skip\.on \.sd-ic\s*\{[^}]*display:\s*none/);
+    expect(tail).toMatch(/\.sd-opt\.skip \.sd-chk\s*\{[^}]*order:\s*-1[^}]*margin:\s*0/);
+    expect(NIGHT_CSS).toMatch(/\.sd-opt\.skip\s*\{[^}]*padding:\s*0 20px 0 14px/);
+  });
+
+  it("shows the open translation toggle in white", () => {
+    expect(NIGHT_CSS).toMatch(
+      /\.sd-tgl\[aria-expanded="true"\]\s*\{[^}]*color:\s*var\(--color-on-accent\)/,
     );
   });
 

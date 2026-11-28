@@ -116,6 +116,16 @@ export function ValidationForm({
 
   // Opening the translation boxes is the person's own action, so focus follows it into the
   // English box (and keeps it visible above the phone keyboard). No other focus is ever moved.
+  const toggle = useRef<HTMLButtonElement>(null);
+  const translationBlank = english.trim() === "" && filipino.trim() === "";
+  /** Escape inside a blank translation box closes both and returns focus to the link. */
+  function closeOnEscape(event: React.KeyboardEvent): void {
+    if (event.key === "Escape" && translationBlank) {
+      event.preventDefault();
+      setTranslationOpen(false);
+      toggle.current?.focus();
+    }
+  }
   const englishBox = useRef<HTMLTextAreaElement>(null);
   const focusEnglishNext = useRef(false);
   useEffect(() => {
@@ -236,6 +246,7 @@ export function ValidationForm({
                 name="englishTranslation"
                 className="sd-ta"
                 enterKeyHint="next"
+                onKeyDown={closeOnEscape}
                 autoCapitalize="sentences"
                 rows={1}
                 lang="en"
@@ -248,6 +259,7 @@ export function ValidationForm({
                 name="filipinoTranslation"
                 className="sd-ta"
                 enterKeyHint="done"
+                onKeyDown={closeOnEscape}
                 rows={1}
                 lang="fil"
                 spellCheck={false}
@@ -283,13 +295,21 @@ export function ValidationForm({
           <button type="button" className="sd-tgl" onClick={saveNotice.onBack}>
             {t("validation.failure.backToEntry")}
           </button>
-        ) : !translationOpen && canTranslate ? (
+        ) : canTranslate ? (
           <button
+            ref={toggle}
             type="button"
             className="sd-tgl"
+            aria-expanded={translationOpen}
             onClick={() => {
-              focusEnglishNext.current = true;
-              setTranslationOpen(true);
+              if (!translationOpen) {
+                focusEnglishNext.current = true;
+                setTranslationOpen(true);
+              } else if (translationBlank) {
+                // A toggle: with both boxes blank the same link closes them. Focus stays on the link.
+                setTranslationOpen(false);
+              }
+              // With text in either box nothing destructive happens: they stay open, text kept.
             }}
           >
             {TRANSLATION_TEXT.add}
