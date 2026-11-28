@@ -1,14 +1,8 @@
 "use client";
 
-import type { ActivationEvidence } from "@/lib/validation/entry-advance";
 import type { Evaluation } from "@/schemas/validation";
 
 import { RATING_VISUALS, ratingCardClasses } from "./rating-card-styles";
-
-/** How a card was activated: enough to tell touch/pointer from keyboard, plus the event time. */
-export interface CardActivation extends ActivationEvidence {
-  readonly timeStamp: number;
-}
 
 export interface RatingOption {
   readonly value: Evaluation;
@@ -20,7 +14,7 @@ export interface RatingCardsProps {
   readonly legend: string;
   readonly options: readonly RatingOption[];
   readonly value: Evaluation | null;
-  readonly onChange: (value: Evaluation, evidence: CardActivation) => void;
+  readonly onChange: (value: Evaluation) => void;
   readonly disabled?: boolean;
   readonly error?: string;
 }
@@ -51,13 +45,7 @@ export function RatingCards({
               className={ratingCardClasses(visual.tone, selected)}
               aria-pressed={selected}
               disabled={disabled}
-              onClick={(event) =>
-                onChange(option.value, {
-                  detail: event.detail,
-                  pointerType: (event.nativeEvent as { pointerType?: string }).pointerType,
-                  timeStamp: event.timeStamp,
-                })
-              }
+              onClick={() => onChange(option.value)}
             >
               <span className="sd-ic">
                 <svg

@@ -3,16 +3,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { BatchProgress } from "@/components/ui/progress";
-import type { CardActivation } from "@/components/validation/rating-cards";
 import { RatingCards } from "@/components/validation/rating-cards";
 import { isCorrectionRequired } from "@/lib/domain/validation-response";
 import type { InterfaceLocale } from "@/lib/domain/locale";
 import { EVALUATION_LABEL_KEYS, translatorFor } from "@/lib/i18n/copy";
-import {
-  activationAutoAdvances,
-  ENTRY_CONFIRM_MS,
-  inputGuardBlocks,
-} from "@/lib/validation/entry-advance";
 import { checkEntryForm } from "@/lib/validation/entry-form-flow";
 import {
   EVALUATION_CHOICES,
@@ -29,12 +23,8 @@ export interface ValidationFormProps {
   readonly progress?: { readonly position: number; readonly total: number };
   /** The sentence being judged, rendered at the top of the scrolling body. */
   readonly sentence?: ReactNode;
-  /**
-   * Ignore taps and Next presses made less than `ENTRY_INPUT_GUARD_MS` after this entry was
-   * painted. Set by the session runner for entries it reveals after an advance, so a double-tap
-   * aimed at the previous sentence cannot answer this one. Invisible: no disabled state.
-   */
-  readonly inputGuard?: boolean;
+  /** The last sentence of the batch: the primary button says Finish instead of Next. */
+  readonly isLast?: boolean;
   /**
    * The entry's original Ilocano sentence. A rating that needs a correction prefills the box with
    * it, and Next stays disabled until the trimmed text is non-empty and differs from it (exact,
@@ -58,14 +48,6 @@ export interface ValidationFormProps {
 }
 
 /**
- * How long a quick rating waits before it is saved and the next sentence appears (the shared
- * `ENTRY_CONFIRM_MS`). Long enough to see the pressed state and to change one's mind; pressing another card or opening the
- * translation boxes inside this window cancels the save. PRESENTATION ONLY: it never gates
- * persistence.
- */
-export const QUICK_RATING_DELAY_MS = ENTRY_CONFIRM_MS;
-
-/**
  * Interface text for the optional research-translation boxes. Kept beside the form, as it was
  * before the redesign, and deliberately not in the catalog: the catalog guard
  * (`locale-copy.test.ts`) keeps research-translation fields out of it so the interface language
@@ -82,9 +64,11 @@ const TRANSLATION_TEXT = {
 /**
  * One sentence's judgment.
  *
- * A rating that needs nothing more (correct and natural, or cannot evaluate) is saved on its own
- * a moment after it is chosen. "Correct but sounds unnatural" and "Incorrect" require a non-blank
- * Ilocano correction first and are saved with Next. Translations are optional: "Add translation"
+ * Advancing is two explicit steps: choose a rating (which only selects it), then press Next (or
+ * Finish on the last sentence). Next is always shown and really disabled until a rating is chosen
+ * and, for "Correct but sounds unnatural" and "Incorrect", the prefilled correction has been
+ * edited to differ from the original. The response is handed up at the moment Next is pressed;
+ * no timer holds it. Translations are optional: "Add translation"
  * reveals an English and a Filipino box, and whichever are filled in are saved with the judgment
  * (English, Filipino, or both); a box left blank is simply not saved, and a response with neither
  * is the existing "skip translation" outcome. "Cannot confidently evaluate" never carries a
@@ -97,7 +81,7 @@ export function ValidationForm({
   onValidSubmit,
   progress,
   sentence,
-  inputGuard = false,
+  isLast = false,
   originalSentence,
   saveNotice,
 }: ValidationFormProps) {
@@ -107,7 +91,6 @@ export function ValidationForm({
   const [translationOpen, setTranslationOpen] = useState(false);
   const [english, setEnglish] = useState("");
   const [filipino, setFilipino] = useState("");
-  const [keyboardActivated, setKeyboardActivated] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, string>>>({});
   const submittedEntryId = useRef<string | null>(null);
   const [entryId, setEntryId] = useState(datasetEntryId);
@@ -118,52 +101,28 @@ export function ValidationForm({
     setTranslationOpen(false);
     setEnglish("");
     setFilipino("");
-    setKeyboardActivated(false);
     setFieldErrors({});
   }
 
   const needsCorrection = evaluation !== null && isCorrectionRequired(evaluation);
   const canTranslate = evaluation !== "cannot_evaluate";
   const unchanged = originalSentence !== undefined && correction.trim() === originalSentence.trim();
-  const nextDisabled = needsCorrection && (correction.trim().length === 0 || unchanged);
-  // Keyboard and assistive-technology activation never auto-advances (WCAG 3.2.2): a visible
-  // Next confirms instead.
-  const showNext =
-    needsCorrection || (evaluation !== null && (translationOpen || keyboardActivated));
-  const quick = evaluation !== null && !needsCorrection && !translationOpen && !keyboardActivated;
+  // Next is always there and is really disabled until the answer is valid: a rating is chosen
+  // and, where a correction is required, it has been edited to differ from the original.
+  const nextDisabled =
+    evaluation === null || (needsCorrection && (correction.trim().length === 0 || unchanged));
 
-  // When this entry was painted, on the clock event timestamps use. `null` until then.
-  const paintedAt = useRef<number | null>(null);
+  // Opening the translation boxes is the person's own action, so focus follows it into the
+  // English box (and keeps it visible above the phone keyboard). No other focus is ever moved.
+  const englishBox = useRef<HTMLTextAreaElement>(null);
+  const focusEnglishNext = useRef(false);
   useEffect(() => {
-    paintedAt.current = null;
-    if (!inputGuard) return;
-    let second = 0;
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => {
-        paintedAt.current = performance.now();
-      });
-    });
-    return () => {
-      cancelAnimationFrame(first);
-      cancelAnimationFrame(second);
-    };
-  }, [datasetEntryId, inputGuard]);
-
-  function guarded(timeStamp: number): boolean {
-    return inputGuard && inputGuardBlocks(timeStamp, paintedAt.current);
-  }
-
-  // The timer fires `commit` as it is at that moment; it is keyed on what starts or stops it.
-  const commitRef = useRef<() => void>(() => {});
-  useEffect(() => {
-    commitRef.current = commit;
-  });
-
-  useEffect(() => {
-    if (!quick) return;
-    const timer = setTimeout(() => commitRef.current(), QUICK_RATING_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [quick, evaluation, datasetEntryId]);
+    if (translationOpen && focusEnglishNext.current) {
+      focusEnglishNext.current = false;
+      englishBox.current?.focus();
+      englishBox.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [translationOpen]);
 
   function commit(): void {
     if (submittedEntryId.current === datasetEntryId) return;
@@ -191,10 +150,8 @@ export function ValidationForm({
     onValidSubmit(parsed.data);
   }
 
-  function choose(next: Evaluation, activation: CardActivation): void {
+  function choose(next: Evaluation): void {
     if (submittedEntryId.current === datasetEntryId) return;
-    if (guarded(activation.timeStamp)) return;
-    setKeyboardActivated(!activationAutoAdvances(activation));
     setEvaluation(next);
     // A correction belongs to the two ratings that require one; it never follows a changed rating.
     // Moving between those two keeps what was typed; arriving from another rating prefills the
@@ -205,7 +162,7 @@ export function ValidationForm({
   }
 
   const correctionError = fieldErrors.correctedInstruction;
-  const showHint = nextDisabled || Boolean(correctionError);
+  const showHint = (needsCorrection && nextDisabled) || Boolean(correctionError);
 
   return (
     <form
@@ -213,7 +170,7 @@ export function ValidationForm({
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (nextDisabled || guarded(event.timeStamp)) return;
+        if (nextDisabled) return;
         commit();
       }}
     >
@@ -276,8 +233,11 @@ export function ValidationForm({
         {translationOpen && canTranslate ? (
           <div className="sd-two">
             <textarea
+              ref={englishBox}
               name="englishTranslation"
               className="sd-ta"
+              enterKeyHint="next"
+              autoCapitalize="sentences"
               rows={1}
               lang="en"
               placeholder={TRANSLATION_TEXT.english}
@@ -288,6 +248,7 @@ export function ValidationForm({
             <textarea
               name="filipinoTranslation"
               className="sd-ta"
+              enterKeyHint="done"
               rows={1}
               lang="fil"
               spellCheck={false}
@@ -319,7 +280,14 @@ export function ValidationForm({
             {t("validation.failure.backToEntry")}
           </button>
         ) : !translationOpen && canTranslate ? (
-          <button type="button" className="sd-tgl" onClick={() => setTranslationOpen(true)}>
+          <button
+            type="button"
+            className="sd-tgl"
+            onClick={() => {
+              focusEnglishNext.current = true;
+              setTranslationOpen(true);
+            }}
+          >
             {TRANSLATION_TEXT.add}
           </button>
         ) : null}
@@ -328,9 +296,9 @@ export function ValidationForm({
             {t("validation.failure.retry")}
           </button>
         ) : null}
-        {showNext && saveNotice?.kind !== "failed" ? (
+        {saveNotice?.kind !== "failed" ? (
           <button type="submit" className="sd-cta" disabled={nextDisabled}>
-            {t("validation.next")}
+            {isLast ? t("validation.finish") : t("validation.next")}
           </button>
         ) : null}
       </div>

@@ -1,9 +1,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { QUICK_RATING_DELAY_MS } from "@/app/validate/[batchId]/validation-form";
 import {
-  ENTRY_INPUT_GUARD_MS,
   NEXT_ENTRY_FAILURE_MS,
   NEXT_ENTRY_GRACE_MS,
   ValidationSessionRunner,
@@ -17,7 +15,7 @@ import { mount, type Mounted } from "./support/dom-harness";
 /**
  * The entry-to-entry flow — driven for real under fake timers.
  *
- * A valid submit enqueues the save at once. When the next entry was prefetched it is revealed
+ * Pressing Next (after choosing) enqueues the save at once; selecting a card never does. When the next entry was prefetched it is revealed
  * immediately (no skeleton); when it was not, nothing changes for `NEXT_ENTRY_GRACE_MS`, then the
  * layout-matched skeleton shows until it resolves, and a wait longer than `NEXT_ENTRY_FAILURE_MS`
  * becomes the failure card with Retry. Every duration is asserted against the exported constant,
@@ -149,20 +147,14 @@ async function answerFully(): Promise<void> {
   await view.pressAndSettle(buttons[0]!);
 }
 
-/** A quick rating saves by itself after its short delay; one that needs Next is submitted. */
+/** The second step: press Next. */
 async function submitCurrent(): Promise<void> {
-  if (view.all('button[type="submit"]').length > 0) {
-    await view.submitFormAndSettle(view.one("form"));
-    return;
-  }
-  await act(async () => {
-    vi.advanceTimersByTime(QUICK_RATING_DELAY_MS + 10);
-  });
+  await view.submitFormAndSettle(view.one("form"));
 }
 
 /** Let the input guard on a freshly revealed entry lapse before the next tap. */
 async function lapseGuard(): Promise<void> {
-  await advanceTransition(ENTRY_INPUT_GUARD_MS + 100);
+  await view.settle();
 }
 
 function instructionVisible(id: string): boolean {
@@ -223,8 +215,7 @@ describe("T-1 — a prefetched next entry is revealed at once", () => {
 
     await answerFully();
     expect(h.saves).toHaveLength(0);
-    // The selected card stays visible for the confirm delay; nothing has been saved yet because a
-    // stored response is immutable and the participant may still change their mind.
+    // Selecting only selects: nothing is saved until Next, because a stored response is immutable.
     expect(view.all('.sd-opts button[aria-pressed="true"]')).toHaveLength(1);
     await submitCurrent();
 
@@ -360,24 +351,40 @@ describe("T-4 — each wait owns its timers", () => {
   });
 });
 
-describe("T-5 — keyboard activation never auto-advances (WCAG 3.2.2)", () => {
-  it("keeps the rating, shows a visible Next, and advances only when it is pressed", async () => {
-    h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
-    h.saveScript.push(async () => recordedFor("OD_0001"));
-    mountRunner();
-    await view.settle();
+describe("T-5 — choosing never advances; only an explicit Next does", () => {
+  it.each(["pointer", "keyboard"] as const)(
+    "selects only (%s), saves nothing, and advances on Next",
+    async (kind) => {
+      h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
+      h.saveScript.push(async () => recordedFor("OD_0001"));
+      mountRunner();
+      await view.settle();
 
-    view.pressKeyboard(view.all(".sd-opts button")[0]!);
-    await view.settle();
-    await advanceTransition(QUICK_RATING_DELAY_MS * 5);
-    expect(h.saves).toHaveLength(0);
-    expect(instructionVisible("OD_0001")).toBe(true);
-    const next = view.one<HTMLButtonElement>('button[type="submit"]');
-    expect(next.textContent).toBe("Next");
+      const card = view.all(".sd-opts button")[0]!;
+      if (kind === "keyboard") view.pressKeyboard(card);
+      else await view.pressAndSettle(card);
+      await view.settle();
+      await advanceTransition(60_000);
+      expect(h.saves).toHaveLength(0);
+      expect(instructionVisible("OD_0001")).toBe(true);
+      expect(view.one<HTMLButtonElement>('button[type="submit"]').disabled).toBe(false);
 
-    await view.submitFormAndSettle(view.one("form"));
-    expect(h.saves).toHaveLength(1);
-    expect(instructionVisible("OD_0002")).toBe(true);
+      await view.submitFormAndSettle(view.one("form"));
+      expect(h.saves).toHaveLength(1);
+      expect(instructionVisible("OD_0002")).toBe(true);
+    },
+  );
+
+  it("says Finish on the last sentence", async () => {
+    h.prefetchScript.set(1, [async () => ({ status: "finished" }) as RequestNextEntryResult]);
+    view = mount(
+      <ValidationSessionRunner
+        locale="en"
+        initial={{ batchId: BATCH_ID, entry: E1, position: 3, total: 3, completedCount: 2 }}
+      />,
+    );
+    await view.settle();
+    expect(view.one('button[type="submit"]').textContent).toBe("Finish");
   });
 });
 

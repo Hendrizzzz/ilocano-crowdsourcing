@@ -134,10 +134,13 @@ section 2 if it contradicts the earlier system, and run `pnpm run verify`.
   44px and 20px from the 720px container width; Welcome, Welcome back and Thank you stay large.
 - `100dvh` fallbacks beside every `100vh`, and the `max-height: 560px` short-screen rules.
 - `prefers-reduced-motion` switches off every animation and shortens every transition.
-- Quick-rating auto-advance waits 420ms and is cancelled by choosing another card or opening the
-  translation boxes. It never gates saving.
+- Advancing is two explicit steps: choosing a rating only selects it, and a primary Next button
+  (Finish on the last sentence) is always shown in the pinned footer, really `disabled` until the
+  answer is valid. Nothing ever auto-advances, and the save starts when Next is pressed.
+- "Add translation" is the one place focus moves on its own: it moves into the English box
+  (a user-initiated action) and scrolls it into view above the phone keyboard.
 
-See `docs/PERFORMANCE-AND-RESILIENCE.md` for the entry-change timings, the input guard, the lite tier
+See `docs/PERFORMANCE-AND-RESILIENCE.md` for the two-step flow, the next-entry wait timings, the lite tier
 (and why its signals never leave the browser), safe areas and the manual test matrix.
 
 Correction rule (UI only): choosing "Correct but sounds unnatural" or "Incorrect" prefills the

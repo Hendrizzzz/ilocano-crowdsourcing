@@ -37,6 +37,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   // Draw under the notch and home indicator; the screens pad themselves with env(safe-area-inset-*).
   viewportFit: "cover",
+  // The pinned footer sits above the on-screen keyboard on Chrome/Android (iOS Safari differs).
+  interactiveWidget: "resizes-content",
   // Pinch-zoom stays enabled: disabling it would fail WCAG 1.4.4.
   maximumScale: 5,
   themeColor: "#07090d",

@@ -48,19 +48,18 @@ import type { ValidationFormProps } from "./validation-form";
  * ============================================================================
  * WHAT ADVANCING IS, PRECISELY
  * ============================================================================
- * The form validates locally and hands a payload up. The runner enqueues it —
- * the queue starts a same-origin POST immediately, up to `MAX_ACTIVE_SAVES` in
- * flight with the rest waiting FIFO — and then reveals the next entry at once
- * when it was prefetched, with the design's cross-fade and rise. There is no
- * standing skeleton in that normal case: the change is made perceivable instead
- * (a quick rating stays selected for `ENTRY_CONFIRM_MS` before it is saved, the
- * photograph cross-fades, the progress segment advances) and a tap aimed at the
- * previous sentence is ignored for `ENTRY_INPUT_GUARD_MS` after the new one is
- * painted, measured on the event's own timestamp. Advancement never waits on
- * worker occupancy: a slow or retrying save continues its own lifecycle while
- * the session moves on. The response is marked saved only when the server
- * confirms it; until then the complete payload sits in the queue, retried with
- * bounded backoff, never reported as saved, never dropped.
+ * Advancing is two explicit steps: the participant chooses a rating (which only selects it), then
+ * presses Next (Finish on the last sentence). Next is disabled until the answer is valid, so a
+ * double-tap on Next cannot skip a sentence and a stray tap on a card only selects. The form
+ * validates locally and hands a payload up at the moment Next is pressed. The runner enqueues it
+ * at once — the queue starts a same-origin POST immediately, up to `MAX_ACTIVE_SAVES` in flight
+ * with the rest waiting FIFO; the save starts at submit time and is never held by any timer —
+ * and then reveals the next entry at once when it was prefetched, with the design's cross-fade
+ * and rise (instant under reduced motion). There is no standing skeleton in that normal case.
+ * Advancement never waits on worker occupancy: a slow or retrying save continues its own
+ * lifecycle while the session moves on. The response is marked saved only when the server
+ * confirms it; until then the complete payload sits in the queue, retried with bounded backoff,
+ * never reported as saved, never dropped.
  *
  * If the prefetch has not resolved after `NEXT_ENTRY_GRACE_MS` the layout-matched
  * skeleton shows until it does; a genuine wait longer than `NEXT_ENTRY_FAILURE_MS`
@@ -127,12 +126,7 @@ interface PrefetchedEntry extends PresentedEntry {
 
 type RunnerPhase = "answering" | "finishing";
 
-export {
-  ENTRY_CONFIRM_MS,
-  ENTRY_INPUT_GUARD_MS,
-  NEXT_ENTRY_FAILURE_MS,
-  NEXT_ENTRY_GRACE_MS,
-} from "@/lib/validation/entry-advance";
+export { NEXT_ENTRY_FAILURE_MS, NEXT_ENTRY_GRACE_MS } from "@/lib/validation/entry-advance";
 
 /**
  * A wait for a next entry that was not resolved when the answer was submitted. `grace` shows
@@ -291,9 +285,6 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
 
   /** True once a prefetch for the entry on screen failed outright, so the fallback may run. */
   const [prefetchFailed, setPrefetchFailed] = useState(false);
-
-  /** True once an entry has been revealed by an advance: those entries get the input guard. */
-  const [advanced, setAdvanced] = useState(false);
 
   /**
    * Grace and failure timers for one wait. Keyed on the wait id and cleaned up with it, so an
@@ -471,7 +462,6 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
     setPrefetched(null);
     setPrefetchAtEnd(false);
     setPrefetchFailed(false);
-    setAdvanced(true);
     window.history.replaceState(null, "", batchRouteHref(initial.batchId, next.position));
   }
 
@@ -729,7 +719,7 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
           onValidSubmit={handleValidSubmit}
           progress={{ position: view.position, total: view.total }}
           sentence={<EntryCard entry={view.entry} label={t("validate.entry.label")} />}
-          inputGuard={advanced}
+          isLast={view.position >= view.total}
           saveNotice={saveNotice}
         />
       </div>

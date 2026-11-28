@@ -1,7 +1,6 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { QUICK_RATING_DELAY_MS, ValidationForm } from "@/app/validate/[batchId]/validation-form";
-import { ENTRY_INPUT_GUARD_MS } from "@/lib/validation/entry-advance";
+import { ValidationForm } from "@/app/validate/[batchId]/validation-form";
 import { EVALUATION_CHOICES, type ValidationResponseInput } from "@/schemas/validation";
 import { mount, type Mounted } from "./support/dom-harness";
 
@@ -10,13 +9,14 @@ let payloads: ValidationResponseInput[];
 
 const ORIGINAL = "Original Ilocano sentence.";
 
-function render(id = "D_1") {
+function render(id = "D_1", extra: { isLast?: boolean } = {}) {
   return (
     <ValidationForm
       locale="en"
       datasetEntryId={id}
       onValidSubmit={(payload) => payloads.push(payload)}
       originalSentence={ORIGINAL}
+      {...extra}
     />
   );
 }
@@ -26,11 +26,17 @@ function cards() {
 function form() {
   return view.one<HTMLFormElement>("form");
 }
+function next() {
+  return view.one<HTMLButtonElement>('button[type="submit"]');
+}
 function button(label: string) {
   return view.all("button").find((b) => b.textContent === label) as HTMLButtonElement | undefined;
 }
 async function choose(index: number) {
   await view.pressAndSettle(cards()[index]!);
+}
+async function pressNext() {
+  await view.submitFormAndSettle(form());
 }
 async function typeText(name: string, value: string) {
   const field = view.one<HTMLTextAreaElement>(`textarea[name="${name}"]`);
@@ -41,16 +47,17 @@ async function typeText(name: string, value: string) {
   view.dispatch(field, new window.Event("input", { bubbles: true }));
   await view.settle();
 }
-/** Lets a quick rating's short delay elapse. */
-async function waitQuick() {
+/** Lets far more time pass than any timer in the form could need. */
+async function longWait() {
   await act(async () => {
-    vi.advanceTimersByTime(QUICK_RATING_DELAY_MS + 10);
+    vi.advanceTimersByTime(60_000);
   });
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
   payloads = [];
+  window.HTMLElement.prototype.scrollIntoView = vi.fn();
   view = mount(render());
 });
 afterEach(() => {
@@ -58,11 +65,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("night judgment form", () => {
-  it("renders four cards in the approved order with no preselection", () => {
+describe("two-step judgment form: choose, then an explicit Next", () => {
+  it("renders four cards in the approved order, none selected, and a disabled Next", () => {
     expect(cards().map((c) => c.textContent)).toEqual(EVALUATION_CHOICES.map((c) => c.label));
     expect(cards().every((c) => c.getAttribute("aria-pressed") === "false")).toBe(true);
     expect(view.all("textarea")).toHaveLength(0);
+    expect(next().textContent).toBe("Next");
+    expect(next().disabled).toBe(true);
   });
 
   it("builds every card from the same structure, differing only in its tone", () => {
@@ -70,50 +79,92 @@ describe("night judgment form", () => {
       c.className.replace(/\b(ok|warn|bad|skip)\b/, "TONE").trim(),
     );
     expect(new Set(structural).size).toBe(1);
-    // The accent is not reachable from a rating card.
     expect(cards().every((c) => !/accent/.test(c.className))).toBe(true);
   });
 
-  it("saves a quick rating by itself after its delay, with no translation", async () => {
-    await choose(0);
+  it.each([0, 3])(
+    "selecting card %i only selects: nothing is saved however long it waits",
+    async (index) => {
+      await choose(index);
+      await longWait();
+      expect(payloads).toEqual([]);
+      expect(cards()[index]!.getAttribute("aria-pressed")).toBe("true");
+      expect(next().disabled).toBe(false);
+    },
+  );
+
+  it("Enter or Space on a card (a click with no pointer) only selects too", async () => {
+    view.pressKeyboard(cards()[0]!);
+    await view.settle();
+    await longWait();
     expect(payloads).toEqual([]);
     expect(cards()[0]!.getAttribute("aria-pressed")).toBe("true");
-    await waitQuick();
+  });
+
+  it("saves exactly the judgment when Next is pressed (can fire: nothing saved before)", async () => {
+    await choose(0);
+    expect(payloads).toEqual([]);
+    await pressNext();
     expect(payloads).toEqual([{ evaluation: "correct_natural" }]);
   });
 
-  it("saves cannot_evaluate the same way, never carrying a translation", async () => {
+  it("cannot_evaluate saves with no translation, and its boxes are hidden", async () => {
+    await view.pressAndSettle(button("Add translation")!);
+    await typeText("englishTranslation", "Go to the park.");
     await choose(3);
-    await waitQuick();
+    expect(view.all('textarea[name="englishTranslation"]')).toHaveLength(0);
+    await pressNext();
     expect(payloads).toEqual([{ evaluation: "cannot_evaluate" }]);
   });
 
-  it("lets a participant change their mind inside the delay", async () => {
+  it("keeps Next disabled with no rating, and a direct submit saves nothing", async () => {
+    expect(next().disabled).toBe(true);
+    await pressNext();
+    expect(payloads).toEqual([]);
+  });
+
+  it("saves once even if Next is pressed twice in the same task", async () => {
     await choose(0);
-    await choose(3);
-    await waitQuick();
-    expect(payloads).toEqual([{ evaluation: "cannot_evaluate" }]);
+    await act(async () => {
+      form().dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+      form().dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(payloads).toHaveLength(1);
   });
 
+  it("says Finish on the last sentence and Next otherwise", () => {
+    expect(next().textContent).toBe("Next");
+    view.rerender(render("D_5", { isLast: true }));
+    expect(next().textContent).toBe("Finish");
+  });
+
+  it("can be completed from the keyboard alone: select, then Next", async () => {
+    view.pressKeyboard(cards()[0]!);
+    await view.settle();
+    expect(payloads).toEqual([]);
+    await pressNext();
+    expect(payloads).toEqual([{ evaluation: "correct_natural" }]);
+  });
+});
+
+describe("the correction rule", () => {
   it.each([1, 2])(
     "prefills the original and keeps Next disabled until edited (card %i)",
     async (index) => {
       await choose(index);
-      await waitQuick();
       expect(payloads).toEqual([]);
       expect(view.one<HTMLTextAreaElement>("textarea").value).toBe(ORIGINAL);
-      const next = button("Next")!;
-      expect(next.disabled).toBe(true);
+      expect(next().disabled).toBe(true);
       expect(view.one('[role="status"]').textContent).toBe("Edit the sentence to continue.");
       // Whitespace around the original is not an edit; neither is an empty box.
       await typeText("correctedInstruction", `  ${ORIGINAL}  `);
-      expect(button("Next")!.disabled).toBe(true);
+      expect(next().disabled).toBe(true);
       await typeText("correctedInstruction", "   ");
-      expect(button("Next")!.disabled).toBe(true);
+      expect(next().disabled).toBe(true);
       expect(view.one('[role="status"]').textContent).toBe("Edit the sentence to continue.");
       await typeText("correctedInstruction", "Mapan idiay parke.");
-      expect(button("Next")!.disabled).toBe(false);
-      await view.submitFormAndSettle(form());
+      expect(next().disabled).toBe(false);
+      await pressNext();
       expect(payloads).toEqual([
         {
           evaluation: EVALUATION_CHOICES[index]!.value,
@@ -126,12 +177,12 @@ describe("night judgment form", () => {
   it("compares exactly: a case change counts as an edit", async () => {
     await choose(2);
     await typeText("correctedInstruction", ORIGINAL.toUpperCase());
-    expect(button("Next")!.disabled).toBe(false);
+    expect(next().disabled).toBe(false);
   });
 
   it("refuses to submit the unedited original even when the form is submitted directly", async () => {
     await choose(2);
-    await view.submitFormAndSettle(form());
+    await pressNext();
     expect(payloads).toEqual([]);
   });
 
@@ -139,9 +190,9 @@ describe("night judgment form", () => {
     view.pressKeyboard(cards()[1]!);
     await view.settle();
     expect(view.one<HTMLTextAreaElement>("textarea").value).toBe(ORIGINAL);
-    expect(button("Next")!.disabled).toBe(true);
+    expect(next().disabled).toBe(true);
     await typeText("correctedInstruction", "Mapan idiay parke.");
-    expect(button("Next")!.disabled).toBe(false);
+    expect(next().disabled).toBe(false);
   });
 
   it("does not move focus into the prefilled box", async () => {
@@ -154,7 +205,7 @@ describe("night judgment form", () => {
     await typeText("correctedInstruction", "Mapan idiay parke.");
     await choose(0);
     expect(view.all("textarea")).toHaveLength(0);
-    await waitQuick();
+    await pressNext();
     expect(payloads).toEqual([{ evaluation: "correct_natural" }]);
   });
 
@@ -163,21 +214,29 @@ describe("night judgment form", () => {
     await typeText("correctedInstruction", "Mapan idiay parke.");
     await choose(2);
     expect(view.one<HTMLTextAreaElement>("textarea").value).toBe("Mapan idiay parke.");
-    // Leaving for a rating with no correction and coming back prefills the original again.
     await choose(0);
     await choose(2);
     expect(view.one<HTMLTextAreaElement>("textarea").value).toBe(ORIGINAL);
   });
+});
 
-  it("opens translation boxes and holds the quick save until Next", async () => {
+describe("optional translations", () => {
+  it("opens both boxes and moves focus into the English box, keeping it in view", async () => {
     await view.pressAndSettle(button("Add translation")!);
-    expect(view.all("textarea")).toHaveLength(2);
+    const english = view.one<HTMLTextAreaElement>('textarea[name="englishTranslation"]');
+    expect(document.activeElement).toBe(english);
+    expect(window.HTMLElement.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    expect(english.getAttribute("enterkeyhint")).toBe("next");
+    expect(english.getAttribute("autocapitalize")).toBe("sentences");
+    const filipino = view.one<HTMLTextAreaElement>('textarea[name="filipinoTranslation"]');
+    expect(filipino.getAttribute("enterkeyhint")).toBe("done");
+    expect(filipino.getAttribute("spellcheck")).toBe("false");
+  });
+
+  it("moves focus nowhere else: choosing a rating leaves focus alone", async () => {
+    const before = document.activeElement;
     await choose(0);
-    await waitQuick();
-    expect(payloads).toEqual([]);
-    await view.submitFormAndSettle(form());
-    // Neither box filled: the existing "skip translation" outcome, judgment only.
-    expect(payloads).toEqual([{ evaluation: "correct_natural" }]);
+    expect(document.activeElement).toBe(before);
   });
 
   it.each([
@@ -186,20 +245,27 @@ describe("night judgment form", () => {
     {
       fields: { englishTranslation: "Go to the park.", filipinoTranslation: "Pumunta sa parke." },
     },
-  ])("saves exactly the filled translation boxes ($fields)", async ({ fields }) => {
+  ])("saves exactly the filled boxes ($fields)", async ({ fields }) => {
     await view.pressAndSettle(button("Add translation")!);
     await choose(0);
     for (const [name, value] of Object.entries(fields)) await typeText(name, value);
-    await view.submitFormAndSettle(form());
+    await pressNext();
     expect(payloads).toEqual([{ evaluation: "correct_natural", ...fields }]);
   });
 
-  it("treats a whitespace-only translation box as not chosen", async () => {
+  it("saves the judgment alone when both boxes are blank (the skip outcome)", async () => {
+    await view.pressAndSettle(button("Add translation")!);
+    await choose(0);
+    await pressNext();
+    expect(payloads).toEqual([{ evaluation: "correct_natural" }]);
+  });
+
+  it("treats a whitespace-only box as not chosen", async () => {
     await view.pressAndSettle(button("Add translation")!);
     await choose(0);
     await typeText("englishTranslation", "   ");
     await typeText("filipinoTranslation", "Pumunta sa parke.");
-    await view.submitFormAndSettle(form());
+    await pressNext();
     expect(payloads).toEqual([
       { evaluation: "correct_natural", filipinoTranslation: "Pumunta sa parke." },
     ]);
@@ -210,7 +276,7 @@ describe("night judgment form", () => {
     await typeText("correctedInstruction", "Mapan idiay parke.");
     await view.pressAndSettle(button("Add translation")!);
     await typeText("englishTranslation", "Go to the park.");
-    await view.submitFormAndSettle(form());
+    await pressNext();
     expect(payloads).toEqual([
       {
         evaluation: "incorrect",
@@ -219,40 +285,18 @@ describe("night judgment form", () => {
       },
     ]);
   });
+});
 
-  it("never sends a translation for cannot_evaluate, even if boxes were filled", async () => {
-    await view.pressAndSettle(button("Add translation")!);
-    await typeText("englishTranslation", "Go to the park.");
-    await choose(3);
-    expect(view.all('textarea[name="englishTranslation"]')).toHaveLength(0);
-    await view.submitFormAndSettle(form());
-    expect(payloads).toEqual([{ evaluation: "cannot_evaluate" }]);
-  });
-
-  it("refuses a submit with no rating and shows an alert", async () => {
-    await view.submitFormAndSettle(form());
-    expect(payloads).toEqual([]);
-    expect(view.one('[role="alert"]').textContent).toContain("choose an evaluation");
-  });
-
-  it("hands up one payload however many times the same entry is triggered", async () => {
-    await view.pressAndSettle(button("Add translation")!);
-    await choose(0);
-    await act(async () => {
-      form().dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
-      form().dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
-    });
-    expect(payloads).toHaveLength(1);
-  });
-
-  it("resets rating, correction and boxes for a new entry, and releases the latch", async () => {
+describe("a new entry starts empty", () => {
+  it("resets rating, correction and boxes, and releases the single-flight latch", async () => {
     await choose(2);
     await typeText("correctedInstruction", "Mapan idiay parke.");
     view.rerender(render("D_2"));
     expect(cards().every((c) => c.getAttribute("aria-pressed") === "false")).toBe(true);
     expect(view.all("textarea")).toHaveLength(0);
+    expect(next().disabled).toBe(true);
     await choose(0);
-    await waitQuick();
+    await pressNext();
     expect(payloads).toEqual([{ evaluation: "correct_natural" }]);
   });
 
@@ -263,14 +307,9 @@ describe("night judgment form", () => {
     expect(view.one<HTMLTextAreaElement>("textarea").value).toBe("Mapan idiay parke.");
     expect(view.one("textarea").getAttribute("lang")).toBe("ilo");
   });
+});
 
-  it("does not save a pending quick rating after the entry changes", async () => {
-    await choose(0);
-    view.rerender(render("D_2"));
-    await waitQuick();
-    expect(payloads).toEqual([]);
-  });
-
+describe("failed and retrying saves", () => {
   it("shows a failed save inline with a retry and a way back, answers kept", async () => {
     const onRetry = vi.fn();
     const onBack = vi.fn();
@@ -300,97 +339,7 @@ describe("night judgment form", () => {
     );
     expect(view.one('[role="status"]').textContent).toContain("Retrying");
     await choose(0);
-    await waitQuick();
+    await pressNext();
     expect(payloads).toHaveLength(1);
-  });
-});
-
-/** A mouse click carrying an explicit event timestamp, like a tap the browser stamped itself. */
-function clickAt(target: Element, timeStamp: number) {
-  const event = new window.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 });
-  Object.defineProperty(event, "timeStamp", { value: timeStamp });
-  view.dispatch(target, event);
-}
-
-describe("the invisible input guard", () => {
-  function guarded() {
-    view.rerender(
-      <ValidationForm
-        locale="en"
-        datasetEntryId="D_1"
-        onValidSubmit={(payload) => payloads.push(payload)}
-        inputGuard
-      />,
-    );
-  }
-
-  it("ignores everything before the entry has been painted", async () => {
-    guarded();
-    // No animation frame has run yet, so nothing is painted: even a late stamp is swallowed.
-    clickAt(cards()[0]!, performance.now() + 10_000);
-    await view.settle();
-    expect(cards().every((c) => c.getAttribute("aria-pressed") === "false")).toBe(true);
-  });
-
-  it("swallows a tap stamped inside the window, accepts one after it, and shows no cue", async () => {
-    guarded();
-    await act(async () => {
-      vi.advanceTimersByTime(50); // two frames
-    });
-    const painted = performance.now();
-    clickAt(cards()[0]!, painted - 5); // aimed at the previous screen
-    clickAt(cards()[0]!, painted + 100);
-    await view.settle();
-    expect(cards()[0]!.getAttribute("aria-pressed")).toBe("false");
-    // Invisible: no disabled state and no aria-disabled on any card.
-    for (const card of cards()) {
-      expect(card.disabled).toBe(false);
-      expect(card.hasAttribute("aria-disabled")).toBe(false);
-    }
-    // (The exact boundary is pinned in entry-advance.test.ts; the frame clock here is coarse.)
-    clickAt(cards()[0]!, painted + ENTRY_INPUT_GUARD_MS + 100);
-    await view.settle();
-    expect(cards()[0]!.getAttribute("aria-pressed")).toBe("true");
-  });
-
-  it("measures the event's own stamp, so a late-delivered genuine tap still counts", async () => {
-    guarded();
-    await act(async () => {
-      vi.advanceTimersByTime(50);
-    });
-    const painted = performance.now();
-    // The phone was busy for two seconds before delivering a tap that happened at +600 ms.
-    await act(async () => {
-      vi.advanceTimersByTime(2000);
-    });
-    clickAt(cards()[1]!, painted + 600);
-    await view.settle();
-    expect(cards()[1]!.getAttribute("aria-pressed")).toBe("true");
-  });
-
-  it("applies no guard at all when the runner did not ask for one", async () => {
-    await choose(0);
-    expect(cards()[0]!.getAttribute("aria-pressed")).toBe("true");
-  });
-});
-
-describe("keyboard and assistive-technology activation (WCAG 3.2.2)", () => {
-  it("selects without saving and shows a visible Next, which saves", async () => {
-    view.pressKeyboard(cards()[0]!);
-    await view.settle();
-    await waitQuick();
-    await waitQuick();
-    expect(payloads).toEqual([]);
-    expect(cards()[0]!.getAttribute("aria-pressed")).toBe("true");
-    expect(button("Next")).toBeTruthy();
-    await view.submitFormAndSettle(form());
-    expect(payloads).toEqual([{ evaluation: "correct_natural" }]);
-  });
-
-  it("returns to auto-advance when the same entry is then chosen with a pointer", async () => {
-    view.pressKeyboard(cards()[0]!);
-    await choose(3);
-    await waitQuick();
-    expect(payloads).toEqual([{ evaluation: "cannot_evaluate" }]);
   });
 });

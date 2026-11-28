@@ -1,11 +1,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { QUICK_RATING_DELAY_MS } from "@/app/validate/[batchId]/validation-form";
-import {
-  ENTRY_INPUT_GUARD_MS,
-  ValidationSessionRunner,
-} from "@/app/validate/[batchId]/validation-session";
+import { ValidationSessionRunner } from "@/app/validate/[batchId]/validation-session";
 import type { RequestNextEntryResult } from "@/lib/validation/next-entry-actions-core";
 import type { SubmitValidationResult } from "@/lib/validation/validation-actions-core";
 import type { AllocatedEntry } from "@/schemas/batch";
@@ -166,15 +162,9 @@ function answerFully(): (index: number) => Promise<void> {
   };
 }
 
-/** A quick rating saves by itself after its short delay; one that needs Next is submitted. */
+/** The second step: press Next. */
 async function submitCurrent(): Promise<void> {
-  if (view.all('button[type="submit"]').length > 0) {
-    await view.submitFormAndSettle(view.one("form"));
-    return;
-  }
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, QUICK_RATING_DELAY_MS + 100));
-  });
+  await view.submitFormAndSettle(view.one("form"));
 }
 
 /**
@@ -186,9 +176,6 @@ async function submitCurrent(): Promise<void> {
  * overhead.
  */
 async function waitTransition(): Promise<void> {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ENTRY_INPUT_GUARD_MS + 150));
-  });
   await view.settle();
 }
 

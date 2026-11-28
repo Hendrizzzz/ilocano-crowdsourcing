@@ -160,6 +160,7 @@ export const ENGLISH_COPY = {
   "validation.correction.label": "Correct sentence",
   "validation.correction.hint": "Edit the sentence to continue.",
   "validation.next": "Next",
+  "validation.finish": "Finish",
   "validation.progress.label": "Sentence {position} of {total}",
   "validation.progress.count": "{position} of {total}",
   "validation.submit": "Save and continue",

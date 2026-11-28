@@ -63,5 +63,4 @@ Filipino or both" step is gone: "Add translation" reveals an English box and a F
 whichever are filled in are saved with the judgment (English, Filipino or both). A box left blank is
 not saved, so a blank translation can no longer be "chosen"; a response with neither filled in is the
 existing skip outcome (judgment saved, advance). "Cannot confidently evaluate" never carries a
-translation: its boxes are hidden and any typed text is not sent. A quick rating with the boxes closed
-saves without a translation after a short delay.
+translation: its boxes are hidden and any typed text is not sent. With the boxes closed, Next saves the judgment alone.
