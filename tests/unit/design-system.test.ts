@@ -8,35 +8,36 @@ import { buttonClasses, linkButtonClasses } from "@/components/ui/button";
 import { cardClasses } from "@/components/ui/card";
 import { controlClasses } from "@/components/ui/field";
 import { BatchProgress, segmentClasses, segmentState } from "@/components/ui/progress";
-import { answerOptionClasses } from "@/components/validation/answer-option-styles";
+import { ratingCardClasses, RATING_VISUALS } from "@/components/validation/rating-card-styles";
 
 /**
- * Token-contract tests.
+ * Token-contract tests for the Night design system.
  *
- * These assert the property the `design-system` spec actually cares about: that every visual
- * value resolves to a design-system token, and — for answer options — that no unselected option
- * can reach an accent token. They are pure-class assertions rather than pixel tests, because the
- * contract is "these tokens, no literals", which is checkable without a browser.
+ * They assert the property the `design-system` spec cares about: every visual value resolves to a
+ * token (colour, radius, shadow, gradient, filter, font, easing), the type scale keeps its
+ * floors, rating cards cannot express a preference between answers, and the motion, focus and
+ * viewport rules the design relies on are present. They are text-level assertions over the class
+ * builders and the two stylesheets, because "these tokens, no literals" is checkable without a
+ * browser. They replaced the Soft Neo-Brutalism assertions; `docs/DESIGN-SYSTEM.md` lists what
+ * was deliberately reversed.
  */
 
-/**
- * A raw colour literal, or an arbitrary-value bracket that would smuggle a raw shadow or radius
- * past the token set. Tailwind *scale* utilities (`h-2.5`, `px-4`, `gap-3`, `text-sm`) are
- * token-derived and are deliberately not matched — they are not raw literals.
- */
-const RAW_LITERAL = /#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(|\b(?:shadow|rounded)-\[/;
+const ROOT = resolve(import.meta.dirname, "../..");
+const read = (path: string) => readFileSync(resolve(ROOT, path), "utf8");
 
-/** The accent tokens that must never reach an unselected answer option. */
-const ACCENT_TOKENS = [
-  "bg-accent",
-  "bg-accent-tint",
-  "bg-accent-hover",
-  "bg-accent-press",
-  "text-accent",
-  "border-accent",
-];
+const GLOBALS_CSS = read("src/styles/globals.css");
+const NIGHT_CSS = read("src/styles/night.css").replace(/\/\*[\s\S]*?\*\//g, "");
+const LAYOUT_TSX = read("src/app/layout.tsx");
 
-describe("token discipline", () => {
+/** A raw colour literal, or an arbitrary-value bracket that would smuggle a shadow or radius. */
+const RAW_LITERAL = /#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(|\b(?:shadow|rounded)-\[/i;
+
+/** The part of a stylesheet that is not the `@theme` block, where literals are not allowed. */
+function outsideTheme(css: string): string {
+  return css.replace(/@theme[^{]*\{[\s\S]*?\n\}\n/, "");
+}
+
+describe("token discipline in class builders", () => {
   const builders: Array<[string, () => string]> = [
     ["button primary", () => buttonClasses({ variant: "primary" })],
     ["button secondary", () => buttonClasses({ variant: "secondary" })],
@@ -50,8 +51,8 @@ describe("token discipline", () => {
     ["badge alert", () => badgeClasses({ tone: "alert" })],
     ["control", () => controlClasses()],
     ["control invalid", () => controlClasses({ invalid: true })],
-    ["answer selected", () => answerOptionClasses({ selected: true })],
-    ["answer unselected", () => answerOptionClasses({ selected: false })],
+    ["rating card selected", () => ratingCardClasses("ok", true)],
+    ["rating card unselected", () => ratingCardClasses("ok", false)],
     ["segment complete", () => segmentClasses("complete")],
   ];
 
@@ -61,96 +62,118 @@ describe("token discipline", () => {
     expect(classes, `raw literal in: ${classes}`).not.toMatch(RAW_LITERAL);
   });
 
-  it("uses a 2px border token on every interactive surface", () => {
-    expect(buttonClasses()).toContain("border-2");
-    expect(cardClasses()).toContain("border-2");
-    expect(answerOptionClasses({ selected: false })).toContain("border-2");
-  });
-
-  it("uses zero-blur hard offset shadows rather than diffuse glows", () => {
-    // The token names carry the blur explicitly: a soft shadow would be `shadow-sm`-style
-    // utility, which resolves to a blur radius. None of these may appear.
-    const classes = [buttonClasses(), cardClasses(), answerOptionClasses({ selected: true })];
-    for (const value of classes) {
-      expect(value).not.toMatch(/\bshadow-(sm|md|lg|xl|2xl)\b/);
-      expect(value).toMatch(/shadow-brutal-/);
+  it("resolves every control radius to a radius token, never a square or a raw value", () => {
+    expect(buttonClasses()).toContain("rounded-control");
+    expect(cardClasses()).toContain("rounded-card");
+    expect(controlClasses()).toContain("rounded-field");
+    for (const classes of [buttonClasses(), cardClasses(), controlClasses()]) {
+      expect(classes).not.toContain("rounded-none");
     }
   });
 
-  it("softens corners instead of squaring them, rejecting the brutalist 0px rule", () => {
-    expect(cardClasses()).toContain("rounded-card");
-    expect(buttonClasses()).not.toContain("rounded-none");
+  it("keeps a 44px minimum touch target on every button size", () => {
+    expect(buttonClasses({ size: "md" })).toContain("min-h-11");
+    expect(buttonClasses({ size: "lg" })).toContain("min-h-14");
   });
 });
 
-describe("answer option neutrality (research integrity)", () => {
-  it("takes no per-option input, so no option can be styled preferentially", () => {
-    // This assertion previously compared `answerOptionClasses({ selected: false })` to
-    // itself, under a heading about research integrity. Independent review found the same
-    // anti-pattern retracted elsewhere in this change for exactly this reason: one
-    // function, one argument, against its own result. It cannot detect a bypassed
-    // component, a per-option `className`, or an accent added to one screen - and in the
-    // reviewer's bypass probe this file stayed green.
-    //
-    // What is genuinely claimed here is about the function's OUTPUT for the unselected
-    // state. An earlier version of this comment claimed something stronger and false: that
-    // adding a per-option `className` parameter would make this file "fail to COMPILE".
-    // Review added `emphasis?: boolean` to the options type and typecheck exited 0 - because
-    // `className?: string` ALREADY EXISTS on that type. The component's own header is the
-    // accurate version of this: the escape hatch is deliberate, and "the constraint is
-    // enforced by `AnswerGroup`'s call site and by test, not by the type system". Nothing
-    // here defends the type system; it defends the rendered output.
-    //
-    // The screen-level half is asserted on rendered markup in
-    // `onboarding-routes.test.tsx`, where the rendered `class` of every `role="radio"` is
-    // compared against this function's output. That is the assertion that goes red when a
-    // component is bypassed; this one checks the constant that comparison targets, and would
-    // not notice a bypass on its own.
-    const unselected: string = answerOptionClasses({ selected: false });
-    const selected: string = answerOptionClasses({ selected: true });
-
-    // Two states, genuinely different inputs, and the unselected one carries no accent.
-    expect(unselected).not.toBe(selected);
-    for (const token of ACCENT_TOKENS) {
-      expect(unselected, `unselected option reached ${token}`).not.toContain(token);
-    }
+describe("the stylesheets hold no raw colour, radius or shadow outside the token block", () => {
+  it("night.css contains no colour literal at all", () => {
+    expect(NIGHT_CSS).not.toMatch(/#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i);
   });
 
-  it("keeps the accent unreachable from an unselected option", () => {
-    const unselected = answerOptionClasses({ selected: false });
-    for (const token of ACCENT_TOKENS) {
-      expect(unselected, `unselected option reached ${token}`).not.toContain(token);
-    }
-    // It must use the dedicated neutral answer tokens instead.
-    expect(unselected).toContain("bg-answer-surface");
-    expect(unselected).toContain("border-answer-border");
+  it("globals.css contains no colour literal outside @theme", () => {
+    expect(outsideTheme(GLOBALS_CSS)).not.toMatch(/#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i);
   });
 
-  it("applies the selected treatment only when selected", () => {
-    const selected = answerOptionClasses({ selected: true });
-    expect(selected).toContain("bg-answer-selected-surface");
-    expect(selected).toContain("text-answer-selected-text");
-  });
-
-  it("produces different output for selected vs unselected", () => {
-    expect(answerOptionClasses({ selected: true })).not.toBe(
-      answerOptionClasses({ selected: false }),
+  it("night.css radii are tokens, zero, or inherited", () => {
+    const radii = [...NIGHT_CSS.matchAll(/border-radius:\s*([^;}]+)[;}]/g)].map((m) =>
+      m[1]!.trim(),
     );
+    expect(radii.length).toBeGreaterThan(10);
+    for (const value of radii) {
+      expect(value, `raw radius: ${value}`).toMatch(
+        /^(0|inherit|(var\(--radius-[a-z]+\)\s*)+(0\s*)*)$/,
+      );
+    }
+  });
+
+  it("night.css shadows, gradients, filters and fonts come from tokens", () => {
+    for (const match of NIGHT_CSS.matchAll(/box-shadow:\s*([^;}]+)[;}]/g)) {
+      expect(match[1]!.trim(), "raw box-shadow").toMatch(/^(none|var\(--shadow-[a-z-]+\))$/);
+    }
+    for (const match of NIGHT_CSS.matchAll(/text-shadow:\s*([^;}]+)[;}]/g)) {
+      expect(match[1]!.trim(), "raw text-shadow").toMatch(/^var\(--shadow-text-[a-z]+\)$/);
+    }
+    expect(NIGHT_CSS).not.toMatch(/(?:linear|radial)-gradient\(/);
+    expect(NIGHT_CSS).not.toMatch(/[^-]filter:(?!\s*(?:none|brightness|var\())/);
+    expect(NIGHT_CSS).not.toMatch(/font-family:(?!\s*(?:inherit|var\())/);
+  });
+
+  it("every var() the night stylesheet reads is declared in the @theme block", () => {
+    const declared = new Set([...GLOBALS_CSS.matchAll(/^\s*(--[a-z0-9-]+):/gm)].map((m) => m[1]));
+    const used = new Set([...NIGHT_CSS.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!));
+    const local = new Set(["--sd-tone"]);
+    const missing = [...used].filter((name) => !declared.has(name) && !local.has(name));
+    expect(missing).toEqual([]);
+  });
+});
+
+describe("rating cards cannot express a preference between answers", () => {
+  const values = Object.keys(RATING_VISUALS) as Array<keyof typeof RATING_VISUALS>;
+
+  it("builds every card from one structure, differing only by tone and selection", () => {
+    const structures = values.map((value) =>
+      ratingCardClasses(RATING_VISUALS[value].tone, false).replace(RATING_VISUALS[value].tone, "T"),
+    );
+    expect(new Set(structures).size).toBe(1);
+    const selected = values.map((value) =>
+      ratingCardClasses(RATING_VISUALS[value].tone, true).replace(RATING_VISUALS[value].tone, "T"),
+    );
+    expect(new Set(selected).size).toBe(1);
+    expect(selected[0]).not.toBe(structures[0]);
+  });
+
+  it("offers four tones in a fixed order, and no accent class", () => {
+    expect(values.map((value) => RATING_VISUALS[value].tone)).toEqual([
+      "ok",
+      "warn",
+      "bad",
+      "skip",
+    ]);
+    for (const value of values) {
+      expect(ratingCardClasses(RATING_VISUALS[value].tone, true)).not.toMatch(/accent/);
+    }
+  });
+
+  it("styles selection with the neutral ink ladder, never the accent", () => {
+    const rule = /\.sd-opt\.on\s*\{([^}]*)\}/.exec(NIGHT_CSS)?.[1] ?? "";
+    expect(rule).toContain("--color-ink-a12");
+    expect(rule).toContain("--color-ink-a90");
+    expect(rule).not.toContain("accent");
+  });
+
+  it("confines the tone colours to the icon disc and the quiet outline", () => {
+    const toneUses = [
+      ...NIGHT_CSS.matchAll(/([^{}]+)\{[^}]*--color-tone-(?:ok|warn|bad)[^}]*\}/g),
+    ].map((m) => m[1]!.trim());
+    // Only the custom-property assignments on the card variants and the hint colour may name them.
+    for (const selector of toneUses) {
+      expect(selector, `unexpected tone use: ${selector}`).toMatch(
+        /^(\.sd-opt\.(ok|warn|bad)|\.sd-hint|\.sd-retry|\.sd-alert)/,
+      );
+    }
   });
 });
 
 describe("progress is not communicated by colour alone", () => {
-  it("distinguishes segment states by fill, not only by colour", () => {
+  it("distinguishes segment states by fill and class, not only by colour", () => {
     const complete = segmentClasses("complete");
     const current = segmentClasses("current");
     const pending = segmentClasses("pending");
-
-    // "complete" is an ink fill; "pending" is transparent (an outline). That is a shape
-    // difference that survives greyscale and colour-blindness.
-    expect(complete).toContain("bg-ink");
-    expect(pending).toContain("bg-transparent");
-    expect(complete).not.toBe(pending);
-    expect(current).not.toBe(pending);
+    expect(complete).toContain("done");
+    expect(current).toContain("now");
+    expect(new Set([complete, current, pending]).size).toBe(3);
   });
 
   it("classifies each segment position around the current item", () => {
@@ -159,93 +182,134 @@ describe("progress is not communicated by colour alone", () => {
     expect(segmentState(3, 3)).toBe("current");
     expect(segmentState(4, 3)).toBe("pending");
   });
-});
 
-describe("BatchProgress", () => {
   it("renders without crashing and clamps out-of-range positions", () => {
-    expect(BatchProgress({ index: 3, total: 10 })).toBeTruthy();
-    // A position beyond the batch must not be rendered as-is.
-    expect(BatchProgress({ index: 99, total: 10 })).toBeTruthy();
-    expect(BatchProgress({ index: 0, total: 0 })).toBeTruthy();
+    const props = { label: "Sentence 3 of 10", count: "3 of 10" };
+    expect(BatchProgress({ index: 3, total: 10, ...props })).toBeTruthy();
+    expect(BatchProgress({ index: 99, total: 10, ...props })).toBeTruthy();
+    expect(BatchProgress({ index: 0, total: 0, ...props })).toBeTruthy();
   });
 });
-
-/**
- * The token file itself, read from disk.
- *
- * These assertions exist because the class-string tests above cannot see the *values*. A token can
- * be named correctly and referenced correctly and still hold a value that breaks a spec
- * requirement. That is exactly what happened: `--text-small` was 0.9375rem (15px) while the
- * file's own comment claimed a 1rem body floor was "enforced here", and the landing page rendered
- * whole paragraphs in it. Nothing caught it, because every class string resolved to a token that
- * was legitimately named.
- */
-const GLOBALS_CSS = readFileSync(
-  resolve(import.meta.dirname, "../../src/styles/globals.css"),
-  "utf8",
-);
-const LAYOUT_TSX = readFileSync(resolve(import.meta.dirname, "../../src/app/layout.tsx"), "utf8");
 
 /** Resolves a token to its declared value, or `undefined` when the token is absent. */
 function tokenValue(name: string): string | undefined {
   return new RegExp(`^\\s*--${name}:\\s*(.+?);\\s*$`, "m").exec(GLOBALS_CSS)?.[1]?.trim();
 }
 
-/** The fixed `rem` value a token declares, or `null` for `clamp()` roles which have no fixed size. */
 function fixedRemValue(value: string | undefined): number | null {
   if (value === undefined || value.startsWith("clamp(")) return null;
   const match = /^([\d.]+)rem$/.exec(value);
   return match ? Number(match[1]) : null;
 }
 
-/** The smallest size a role can render at, for both fixed and `clamp()` declarations. */
 function smallestRenderedRem(value: string | undefined): number | null {
   const fixed = fixedRemValue(value);
   if (fixed !== null) return fixed;
-  const clampLowerBound = /clamp\(\s*([\d.]+)rem/.exec(value ?? "")?.[1];
-  return clampLowerBound === undefined ? null : Number(clampLowerBound);
+  const lower = /clamp\(\s*([\d.]+)rem/.exec(value ?? "")?.[1];
+  return lower === undefined ? null : Number(lower);
 }
 
-describe("body text size floor", () => {
-  // The `design-system` spec requires text to stay at or above the minimum readable body size the
-  // token set defines. Every role that renders PROSE is bound by that floor. `--text-label` is the
-  // single documented exception: monospace micro-label metadata, not reading copy.
+describe("type scale floors", () => {
   const PROSE_ROLES = ["display", "title", "heading", "lead", "body", "small"] as const;
-  const MINIMUM_BODY_REM = 1;
 
-  it("declares the floor on the body role", () => {
-    expect(fixedRemValue(tokenValue("text-body"))).toBe(MINIMUM_BODY_REM);
+  it("declares the 1rem floor on the body role", () => {
+    expect(fixedRemValue(tokenValue("text-body"))).toBe(1);
   });
 
-  it.each(PROSE_ROLES)("keeps the %s prose role at or above the floor", (role) => {
+  it.each(PROSE_ROLES)("keeps the %s prose role at or above 1rem", (role) => {
     const declared = tokenValue(`text-${role}`);
-    expect(declared, `--text-${role} is not declared in the @theme block`).toBeDefined();
-
-    const smallest = smallestRenderedRem(declared);
-    expect(smallest, `could not read a size out of --text-${role}: ${declared}`).not.toBeNull();
-    expect(
-      smallest,
-      `--text-${role} is ${declared}, below the ${MINIMUM_BODY_REM}rem body floor`,
-    ).toBeGreaterThanOrEqual(MINIMUM_BODY_REM);
+    expect(declared, `--text-${role} is not declared`).toBeDefined();
+    expect(smallestRenderedRem(declared), `--text-${role} is ${declared}`).toBeGreaterThanOrEqual(
+      1,
+    );
   });
 
-  it("permits exactly one sub-floor role, and it is the metadata label", () => {
-    // The label role is allowed under the floor, and it must stay there rather than drifting up
-    // into a prose size, so that its role as metadata remains visible in the token set itself.
-    expect(smallestRenderedRem(tokenValue("text-label"))).toBeLessThan(MINIMUM_BODY_REM);
+  it("allows exactly one sub-floor role, the metadata label, and never below 13px", () => {
+    const label = smallestRenderedRem(tokenValue("text-label"));
+    expect(label).toBeLessThan(1);
+    expect(label).toBeGreaterThanOrEqual(0.8125);
+  });
+
+  it("keeps every font-size in night.css at 13px or larger, and form controls at 16px or larger", () => {
+    const sizes = [...NIGHT_CSS.matchAll(/([^{}]+)\{[^}]*?font-size:\s*([\d.]+)px/g)];
+    expect(sizes.length).toBeGreaterThan(20);
+    for (const [, selector, px] of sizes) {
+      expect(Number(px), `${selector!.trim()} is ${px}px`).toBeGreaterThanOrEqual(13);
+    }
+    for (const control of [".sd-in", ".sd-ta"]) {
+      const rule = new RegExp(
+        `${control.replace(".", "\\.")}\\s*\\{[^}]*font-size:\\s*([\\d.]+)px`,
+      ).exec(NIGHT_CSS);
+      expect(Number(rule?.[1]), `${control} font-size`).toBeGreaterThanOrEqual(16);
+    }
+  });
+
+  it("uses IBM Plex Sans only, through the font token", () => {
+    expect(tokenValue("font-sans")).toContain("IBM Plex Sans");
+    expect(LAYOUT_TSX).toContain("IBM_Plex_Sans");
+    expect(LAYOUT_TSX).not.toMatch(/Archivo|Public_Sans|JetBrains_Mono/);
+    expect(GLOBALS_CSS).not.toMatch(/Archivo|Public Sans|JetBrains/);
   });
 });
 
-describe("the paper token has no second copy", () => {
-  it("keeps the viewport themeColor equal to the paper token", () => {
+describe("the substrate token has no second copy", () => {
+  it("keeps the viewport themeColor equal to the night token", () => {
     // Next.js requires `viewport.themeColor` to be a literal string, so it cannot be a token
-    // reference. That makes it a silent duplicate of `--color-paper`: changing the paper token
-    // would leave browser chrome on the old colour and nothing would report the drift.
-    const paper = tokenValue("color-paper");
-    expect(paper, "--color-paper is not declared in the @theme block").toBeDefined();
-
+    // reference. That makes it a silent duplicate of `--color-night`: changing the token would
+    // leave browser chrome on the old colour and nothing would report the drift.
+    const night = tokenValue("color-night");
+    expect(night, "--color-night is not declared in the @theme block").toBeDefined();
     const themeColor = /themeColor:\s*"([^"]+)"/.exec(LAYOUT_TSX)?.[1];
     expect(themeColor, "layout.tsx does not declare a literal themeColor").toBeDefined();
-    expect(themeColor, "viewport themeColor has drifted from --color-paper").toBe(paper);
+    expect(themeColor, "viewport themeColor has drifted from --color-night").toBe(night);
+  });
+});
+
+describe("motion, focus and viewport rules", () => {
+  it("honours prefers-reduced-motion for every animation the screens use", () => {
+    const animated = [...NIGHT_CSS.matchAll(/animation:\s*(\w+)/g)].map((m) => m[1]!);
+    expect(animated.length).toBeGreaterThan(5);
+    expect(NIGHT_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
+    const reduced = [
+      ...NIGHT_CSS.matchAll(/@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/g),
+    ]
+      .map((m) => m[1])
+      .join("\n");
+    for (const selector of [".sd-pi", ".sd-main", ".sd-top", ".sd-sk", ".sd-spin", ".sd-scrim"]) {
+      expect(reduced, `${selector} animation is not switched off`).toContain(selector);
+    }
+    expect(GLOBALS_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
+  });
+
+  it("does not run the slow photograph drift on sentence screens", () => {
+    expect(NIGHT_CSS).toMatch(/\.s-validate \.sd-bgl\.on \.sd-pi\s*\{[^}]*animation:\s*none/);
+  });
+
+  it("keeps 100dvh fallbacks beside every 100vh and the short-screen rule", () => {
+    expect(NIGHT_CSS).toMatch(/min-height:\s*100vh;\s*min-height:\s*100dvh/);
+    expect(NIGHT_CSS).toMatch(/height:\s*100vh;\s*height:\s*100dvh/);
+    expect(NIGHT_CSS).toMatch(/@media \(max-height:\s*560px\)/);
+  });
+
+  it("gives every focusable element one light ring, and never removes it on controls", () => {
+    expect(GLOBALS_CSS).toMatch(
+      /:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--color-focus\)/,
+    );
+    expect(NIGHT_CSS).toMatch(
+      /\.sd-cta:focus-visible[^{]*\{[^}]*outline:\s*2px solid var\(--color-ink-a90\)/,
+    );
+  });
+
+  it("hides the page scrollbar and thins it only inside text boxes and the consent sheet", () => {
+    expect(NIGHT_CSS).toMatch(/html,\s*body,\s*\.sd,\s*\.sd-body\s*\{[^}]*scrollbar-width:\s*none/);
+    expect(NIGHT_CSS).toMatch(/\.sd-ta,\s*\.sd-in\s*\{[^}]*scrollbar-width:\s*thin/);
+    expect(NIGHT_CSS).toMatch(/\.sd-sbody\s*\{[^}]*scrollbar-width:\s*thin/);
+  });
+});
+
+describe("the old system is gone", () => {
+  it("has no brutalist tokens, grain overlay or monospace role left", () => {
+    expect(GLOBALS_CSS).not.toMatch(/shadow-brutal|--font-mono|paper-grain|--color-answer-/);
+    expect(NIGHT_CSS).not.toMatch(/shadow-brutal|paper-grain/);
   });
 });

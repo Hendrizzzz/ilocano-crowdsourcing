@@ -100,7 +100,7 @@ The primary research data flow is:
 - Language(s): TypeScript; SQL for Supabase/PostgreSQL migrations and policies; JSON for dataset import/export; Markdown for project/specification documentation
 - Framework(s): Next.js App Router; React; Tailwind CSS; shadcn/ui where useful; Zod for runtime/schema validation
 - Runtime(s): Node.js for Next.js/server tooling and modern web browsers for the client; exact versions must be pinned by the repository when initialized
-- Frontend / client: Next.js React UI, mobile-first and responsive, with a strictly soft neo-brutalist visual direction
+- Frontend / client: Next.js React UI, mobile-first and responsive, with the Night visual direction (see `docs/DESIGN-SYSTEM.md`; it replaced soft neo-brutalism)
 - Backend / server: Next.js server-side boundaries (Server Components, Server Actions and/or Route Handlers as appropriate) for authoritative allocation, validation submission, admin operations, and exports
 - Database / storage: Supabase PostgreSQL; browser storage may retain only the anonymous **attempt** identifier — held in **session-scoped** storage so that it cannot outlive the browser session, per `participation-attempt` — and is never authoritative research storage
 - ORM / data access: Supabase client libraries and explicit repository/domain access modules; do not add an ORM unless an approved change requires one
@@ -167,7 +167,7 @@ apply_client_state(resource=999999, progress=5000)
 
 ### Visual design
 
-- The visual design is **strictly soft neo-brutalism**.
+- The visual design is the **Night** system documented in `docs/DESIGN-SYSTEM.md`. It deliberately replaced the earlier soft neo-brutalism; the directives below that mention bold borders, hard offset shadows and warm/light surfaces are superseded history.
 - The implementation model has creative freedom over component placement, page composition, spacing, responsive arrangement, visual rhythm, and decorative treatment.
 - Do not freeze the frontend to a rigid wireframe unless an approved design artifact explicitly requires it.
 - Preserve soft neo-brutalist characteristics: bold visible borders, hard offset shadows, tactile controls, strong typography, warm/light neutral surfaces, restrained accents, slightly softened corners, generous whitespace, and clear interaction states.

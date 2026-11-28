@@ -187,17 +187,17 @@ replaying a stored decision.
 
 ## Documentation
 
-| Document                                                                             | What it is for                                                                                                              |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| [`docs/CONTEXT.md`](docs/CONTEXT.md)                                                 | **Start here.** A map of the repository: what lives where, and where to look for the thing you want to change               |
-| [`docs/ROADMAP.md`](docs/ROADMAP.md)                                                 | The progress ledger: project status, archived-change table, blockers, and the readiness verdict with the evidence behind it |
-| [`docs/DESIGN-SYSTEM.md`](docs/DESIGN-SYSTEM.md)                                     | The soft neo-brutalist design system: tokens, answer-option neutrality, accessibility contract                              |
-| [`docs/PRODUCTION-DEPLOYMENT-CHECKLIST.md`](docs/PRODUCTION-DEPLOYMENT-CHECKLIST.md) | The owner-run deployment and Phase 11 operations checklist                                                                  |
-| [`AGENTS.md`](AGENTS.md)                                                             | Durable engineering rules for humans and agents working in this repository                                                  |
-| [`openspec/specs/`](openspec/specs)                                                  | The behavioral source of truth: 29 capabilities of requirements and scenarios                                               |
-| [`openspec/changes/`](openspec/changes)                                              | Change artifacts. `archive/` holds the 55 completed changes                                                                 |
-| [`supabase/migrations/README.md`](supabase/migrations/README.md)                     | Migration rules, and why one migration refuses rather than repairs                                                          |
-| [`data/`](data)                                                                      | The immutable synthetic dataset                                                                                             |
+| Document                                                                             | What it is for                                                                                                                |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| [`docs/CONTEXT.md`](docs/CONTEXT.md)                                                 | **Start here.** A map of the repository: what lives where, and where to look for the thing you want to change                 |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md)                                                 | The progress ledger: project status, archived-change table, blockers, and the readiness verdict with the evidence behind it   |
+| [`docs/DESIGN-SYSTEM.md`](docs/DESIGN-SYSTEM.md)                                     | The Night design system: tokens, the list of reversed neo-brutalist directives, rating-card structure, accessibility contract |
+| [`docs/PRODUCTION-DEPLOYMENT-CHECKLIST.md`](docs/PRODUCTION-DEPLOYMENT-CHECKLIST.md) | The owner-run deployment and Phase 11 operations checklist                                                                    |
+| [`AGENTS.md`](AGENTS.md)                                                             | Durable engineering rules for humans and agents working in this repository                                                    |
+| [`openspec/specs/`](openspec/specs)                                                  | The behavioral source of truth: 29 capabilities of requirements and scenarios                                                 |
+| [`openspec/changes/`](openspec/changes)                                              | Change artifacts. `archive/` holds the 55 completed changes                                                                   |
+| [`supabase/migrations/README.md`](supabase/migrations/README.md)                     | Migration rules, and why one migration refuses rather than repairs                                                            |
+| [`data/`](data)                                                                      | The immutable synthetic dataset                                                                                               |
 
 ## How changes are made
 

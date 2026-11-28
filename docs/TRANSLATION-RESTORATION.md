@@ -55,3 +55,13 @@ visual inspection and is not a substitute for it.
 
 Hosted backup, application, and recovery procedures are in
 `docs/CONSENT-MIGRATION.md`. Recovery data remains outside Git.
+
+## Night redesign: how the choice is presented (2026-11)
+
+The visual redesign changed the interface, not the data rules above. The separate "choose English,
+Filipino or both" step is gone: "Add translation" reveals an English box and a Filipino box, and
+whichever are filled in are saved with the judgment (English, Filipino or both). A box left blank is
+not saved, so a blank translation can no longer be "chosen"; a response with neither filled in is the
+existing skip outcome (judgment saved, advance). "Cannot confidently evaluate" never carries a
+translation: its boxes are hidden and any typed text is not sent. A quick rating with the boxes closed
+saves without a translation after a short delay.
