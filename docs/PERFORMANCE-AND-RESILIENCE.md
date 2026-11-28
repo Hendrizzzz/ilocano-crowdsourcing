@@ -53,7 +53,7 @@ cancels).
 
 |                   | Normal                                                                    | Lite                                           | Data-Saver / 2g / slow-2g    |
 | ----------------- | ------------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------- |
-| Photographs       | Yes, cross-fade, decoded before swap                                      | Yes, 640 px 1x/2x at quality 40, instant swap  | None; solid dark surface     |
+| Photographs       | Yes, cross-fade, decoded before swap                                      | Yes, at most 640 px wide (384 or 640) at quality 40, instant swap | None; solid dark surface     |
 | Preloading        | Next scene only, after the current one has decoded and the browser is idle | None                                           | None                         |
 | Grain             | 128 px noise tile (11 KB PNG) at 0.14 opacity, no blend mode              | None                                           | None                         |
 | `backdrop-filter` | Large panels (welcome / thank-you / status) and the consent scrim only    | None (solid panels)                            | None                         |
@@ -86,15 +86,24 @@ mid-batch; pinch-zoom stays enabled.
 
 ## 5. Server pacing check
 
-The shared limits live in `consume_public_rate_limit_v1` (fixed 5-minute buckets): `submit` 120 per batch
-capability and 1800 per origin, `next_entry` 300 per attempt and 1800 per origin, `checkpoint` 300 / 1800,
-`allocate` 60 per attempt and 600 per origin, `session_open` 300 / 1800. A participant needs at least a rating tap and a Next press per sentence, so a very fast honest pace is
-about 1.5 s per sentence, roughly 200 sentences per window. Per batch capability that is 5 submits (limit
-120, fine). Per origin it is about 200 submits and 200 prefetches (limit 1800). Per attempt it is about 200
-prefetches (limit 300) and about 40 allocations (limit 60), so every limit holds with margin, and reading
-an Ilocano sentence takes seconds anyway. Only a sustained pace under about 1 s per sentence would reach
-the per-attempt prefetch and allocation buckets. buckets. The old flow's floor was about 2.3 s per sentence (about 130 per window). Limits were not
-changed; a throttled prefetch falls back to the drain-and-navigate path and a throttled save retries.
+The shared limits live in `consume_public_rate_limit_v1` (fixed 5-minute buckets, nothing here
+changed them). QA measured them against a real local Supabase stack with a production build:
+
+| Action | Per attempt | Per origin | Measured |
+| --- | --- | --- | --- |
+| `submit` | 120 | 1800 | The first 429 came at exactly the 120th answer: after 94 s at 0.78 s per answer, after 223 s at 1.9 s per answer |
+| `enroll` | none | 120 | 120 per origin |
+| `allocate` | 60 | 600 | 25 reached in the run |
+| `next_entry` (prefetch) | 300 | 1800 | 125 reached in the run |
+
+The submit limit is **per attempt**, not per batch (an earlier version of this document said per batch,
+which was wrong). An honest reader takes at least about 5 s per sentence, which is about 60 answers per
+5 minutes, so they stay far below every limit. An unusually fast pace (roughly 120 answers in under
+5 minutes, i.e. faster than about 2.5 s per sentence sustained) trips the submit limit. The screen then
+shows the repo's existing "Check your connection" wording for that path (the persistence-failure
+message) with Try again, and the answers are kept in the save queue. Server limits and that copy were
+deliberately not changed; this section only documents them. A throttled prefetch falls back to the
+drain-and-navigate path.
 
 ## 6. Manual test matrix
 
@@ -111,3 +120,17 @@ Unit and DOM tests cover the logic; these need a person and a device.
 | Reduced motion / transparency     | No fade, rise or drift; solid panels; progress still changes                                                                   |
 | 200 % text zoom                   | Layout scrolls vertically, nothing clipped sideways                                                                            |
 | Landscape phone                   | Content scrolls; footer remains reachable                                                                                      |
+
+## 7. Hung saves
+
+A save POST that never answers is aborted by the client after `SAVE_REQUEST_TIMEOUT_MS` (20 s, in
+`src/lib/validation/post-queued-save.ts`). The abort is an ordinary retryable failure: the queue's
+existing bounded backoff retries it, and when that is exhausted the entry is parked and the failure card
+with Retry appears. Each request owns its own timer, so one save's abort cannot touch another, and the
+server is unchanged (a retry of a request that did reach it resolves as already recorded).
+
+## 8. Photograph sizes (measured)
+
+At a 390 px wide phone at 2x: sentence screen normal `w=828&q=75` 104 KB, lite `w=640&q=40` 44 KB;
+thank-you normal `w=828&q=75` 167 KB, lite `w=640&q=40` 75 KB; welcome normal 6 KB, lite 3 KB. The lite
+tier never requests more than 640 px.
