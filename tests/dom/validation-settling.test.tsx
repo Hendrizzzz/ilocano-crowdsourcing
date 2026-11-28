@@ -403,7 +403,9 @@ describe("T-1d — the effort moment", () => {
     typeInto("textarea[name=correctedInstruction]", "Edited sentence.");
     await view.settle();
     await submitCurrent();
-    expect(view.one(".sd-cnt").className).toContain("thx-b");
+    const fxCount = view.one(".sd-cnt");
+    expect(fxCount.classList.contains("thx-b")).toBe(true);
+    expect(fxCount.classList.contains("fx")).toBe(true);
 
     await view.pressAndSettle(view.one(".sd-tgl"));
     typeInto("textarea[name=englishTranslation]", "Go to the park.");

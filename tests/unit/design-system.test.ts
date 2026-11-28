@@ -742,7 +742,7 @@ describe("the quiet option and the effort acknowledgement", () => {
     expect(tokenValue("color-nudge")).toBe("#9dbeff");
     expect(tokenValue("color-nudge-fix")).toBe("#cdbfff");
     // the thanks line sits BELOW the progress row; it must never overlay the bars
-    expect(NIGHT_CSS).toMatch(/\.sd-cnt \.t\s*\{[^}]*top:\s*calc\(100% \+ 10px\)/);
+    expect(NIGHT_CSS).toMatch(/\.sd-cnt \.t\s*\{[^}]*top:\s*calc\(100% \+ 4px\)/);
     for (const side of ["a", "b"]) {
       expect(NIGHT_CSS).toMatch(
         new RegExp(`\\.sd-cnt\\.thx-${side} \\.t\\s*\\{[^}]*thx${side.toUpperCase()}`),

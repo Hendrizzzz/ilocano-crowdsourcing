@@ -58,6 +58,12 @@ export interface BatchProgressProps {
 export function BatchProgress({ index, total, label, count, effort, thanks }: BatchProgressProps) {
   const safeTotal = Math.max(1, total);
   const safeIndex = Math.min(Math.max(index, 1), safeTotal);
+  // Separate class tokens (`thx-a fx`), never one fused string: the CSS matches `.thx-a` and `.fx`.
+  const countClasses = ["sd-cnt"];
+  if (thanks) {
+    countClasses.push(`thx-${thanks.parity}`);
+    if (thanks.kind === "fx") countClasses.push("fx");
+  }
   return (
     <>
       <div className="sd-segs" role="img" aria-label={label}>
@@ -72,9 +78,7 @@ export function BatchProgress({ index, total, label, count, effort, thanks }: Ba
           />
         ))}
       </div>
-      <span
-        className={`sd-cnt${thanks ? ` thx-${thanks.parity}${thanks.kind === "fx" ? "fx" : ""}` : ""}`}
-      >
+      <span className={countClasses.join(" ")}>
         <span className="n">{count}</span>
         {/* Visual only: the polite live region already announces the position. */}
         <span className="t" aria-hidden="true">
