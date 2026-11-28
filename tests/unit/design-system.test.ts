@@ -146,11 +146,29 @@ describe("rating cards cannot express a preference between answers", () => {
     }
   });
 
-  it("styles selection with the neutral ink ladder, never the accent", () => {
-    const rule = /\.sd-opt\.on\s*\{([^}]*)\}/.exec(NIGHT_CSS)?.[1] ?? "";
-    expect(rule).toContain("--color-ink-a12");
-    expect(rule).toContain("--color-ink-a90");
-    expect(rule).not.toContain("accent");
+  it("makes the selected rating unmistakable with its own tone, never the accent", () => {
+    for (const tone of ["ok", "warn", "bad", "skip"]) {
+      const rule =
+        new RegExp(`\\.sd-opt\\.on\\.${tone}\\s*\\{([^}]*)\\}`).exec(NIGHT_CSS)?.[1] ?? "";
+      expect(rule, `no selected rule for ${tone}`).toContain(`--color-tone-${tone}-tint`);
+      expect(rule).toContain(`border-color: var(--color-tone-${tone})`);
+      expect(rule).toContain(`--shadow-sel-${tone}`);
+      expect(rule).not.toContain("accent");
+      expect(tokenValue(`color-tone-${tone}-tint`)).toMatch(/^rgba\(/);
+      expect(tokenValue(`shadow-sel-${tone}`)).toBe(`0 0 0 1px var(--color-tone-${tone})`);
+    }
+    expect(NIGHT_CSS).toMatch(/\.sd-opt\.on\s*\{[^}]*font-weight:\s*700/);
+    expect(NIGHT_CSS).toMatch(/\.sd-opt\.on \.sd-ic\s*\{[^}]*--shadow-icon-sel/);
+  });
+
+  it("carries the selection by more than colour: a check badge, and the other answers recede", () => {
+    expect(NIGHT_CSS).toMatch(/\.sd-opts\.has-sel \.sd-opt:not\(\.on\)\s*\{[^}]*opacity:\s*0\.58/);
+    expect(NIGHT_CSS).toMatch(/\.sd-opt\.on \.sd-chk\s*\{[^}]*opacity:\s*1[^}]*scale\(1\)/);
+    expect(NIGHT_CSS).toMatch(/\.sd-opt \.sd-chk\s*\{[^}]*width:\s*20px[^}]*height:\s*20px/);
+    // The badge sits before the label so the desktop `> span:last-child` rule still styles the label.
+    expect(read("src/components/validation/rating-cards.tsx").indexOf("sd-chk")).toBeLessThan(
+      read("src/components/validation/rating-cards.tsx").indexOf("{option.label}"),
+    );
   });
 
   it("confines the tone colours to the icon disc and the quiet outline", () => {
@@ -160,7 +178,7 @@ describe("rating cards cannot express a preference between answers", () => {
     // Only the custom-property assignments on the card variants and the hint colour may name them.
     for (const selector of toneUses) {
       expect(selector, `unexpected tone use: ${selector}`).toMatch(
-        /^(\.sd-opt\.(ok|warn|bad)|\.sd-hint|\.sd-retry|\.sd-alert)/,
+        /^(\.sd-opt\.(on\.)?(ok|warn|bad)|\.sd-hint|\.sd-retry|\.sd-alert)/,
       );
     }
   });
@@ -502,7 +520,7 @@ describe("lite tier and reduced transparency", () => {
       /html\[data-lite\] \.sd-grain\s*\{[^}]*display:\s*none/,
       /html\[data-lite\] \.sd\.sd \.sd-main,\s*html\[data-lite\] \.sd\.sd \.sd-scrim\s*\{[^}]*backdrop-filter:\s*none/,
       /html\[data-lite\] \.sd \.sd-bgl\.on \.sd-pi,[\s\S]*?\{[^}]*animation:\s*none/,
-      /html\[data-lite\] \.sd-bgl,\s*html\[data-lite\] \.sd-scr\s*\{[^}]*transition:\s*none/,
+      /html\[data-lite\] \.sd-bgl,[\s\S]*?\{[^}]*transition:\s*none/,
       /@media \(prefers-reduced-transparency: reduce\)/,
     ]) {
       expect(NIGHT_CSS).toMatch(rule);
@@ -576,5 +594,81 @@ describe("no glass surface keeps its blur under lite or reduced transparency", (
     expect(NIGHT_CSS).toMatch(
       /@container \(max-width: 719px\)\s*\{[\s\S]*?\.s-welcome \.sd-main[\s\S]*?--color-panel-solid/,
     );
+  });
+});
+
+describe("layout stability, reveals and the thank-you route", () => {
+  it("top-anchors the sentence column from the 720px container up, so nothing above moves", () => {
+    const block =
+      [...NIGHT_CSS.matchAll(/@container \(min-width:\s*720px\)\s*\{([\s\S]*?)\n\}\n/g)]
+        .map((m) => m[1]!)
+        .find((text) => text.includes(".s-validate .sd-main")) ?? "";
+    expect(block).toMatch(
+      /\.s-validate \.sd-main\s*\{[^}]*margin:\s*0 auto[^}]*padding:\s*clamp\(56px,\s*14vh,\s*150px\) 48px 18px[^}]*justify-content:\s*flex-start/,
+    );
+    expect(block).not.toMatch(/\.s-validate \.sd-main\s*\{[^}]*margin:\s*auto;/);
+  });
+
+  it("reveals conditional blocks with height and opacity, clipping inside a padded inner element", () => {
+    expect(NIGHT_CSS).toMatch(
+      /@keyframes reveal\s*\{[\s\S]*?grid-template-rows:\s*0fr[\s\S]*?grid-template-rows:\s*1fr/,
+    );
+    expect(NIGHT_CSS).toMatch(
+      /\.sd-rv\s*\{[^}]*display:\s*grid[^}]*animation:\s*reveal var\(--duration-reveal\) var\(--ease-out\)/,
+    );
+    expect(NIGHT_CSS).toMatch(
+      /\.sd-rvi\s*\{[^}]*overflow:\s*hidden[^}]*min-height:\s*0[^}]*padding:\s*6px[^}]*margin:\s*-6px/,
+    );
+    expect(tokenValue("duration-reveal")).toBe("300ms");
+    expect(NIGHT_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.sd-rv/);
+    expect(NIGHT_CSS).toMatch(/html\[data-lite\] \.sd \.sd-rv/);
+  });
+
+  it("keeps the progress segments transitioning on a fill element, never entering", () => {
+    expect(NIGHT_CSS).toMatch(
+      /\.sd-seg::after\s*\{[^}]*scaleX\(0\)[^}]*transition:\s*transform var\(--duration-enter\) var\(--ease-out\)/,
+    );
+    expect(NIGHT_CSS).toMatch(/\.sd-seg\.done::after\s*\{[^}]*scaleX\(1\)/);
+    expect(NIGHT_CSS).not.toMatch(/animation:\s*fillseg/);
+  });
+
+  it("draws the thank-you route from a FINAL base state, with the start state in the keyframes", () => {
+    const base = (selector: string) =>
+      new RegExp(`${selector.replace(/[.]/g, "\\.")}\\s*\\{([^}]*)\\}`).exec(NIGHT_CSS)?.[1] ?? "";
+    expect(base(".sd-route .rmask")).toContain("stroke-dashoffset: 0");
+    expect(base(".sd-route .ripple")).toContain("opacity: 0");
+    expect(base(".sd-route .dot")).not.toMatch(/opacity|scale\(0\)/);
+    expect(NIGHT_CSS).toMatch(/@keyframes draw\s*\{\s*from\s*\{\s*stroke-dashoffset:\s*1/);
+    expect(NIGHT_CSS).toMatch(/@keyframes land\s*\{\s*from\s*\{[^}]*scale\(0\)/);
+    expect(NIGHT_CSS).toMatch(/@keyframes dotbeat/);
+    expect(tokenValue("duration-route")).toBe("1000ms");
+    expect(tokenValue("delay-route")).toBe("150ms");
+    expect(tokenValue("delay-pin")).toBe("1050ms");
+    expect(tokenValue("duration-pin")).toBe("220ms");
+    expect(tokenValue("delay-ripple")).toBe("1150ms");
+    expect(tokenValue("duration-ripple")).toBe("900ms");
+    expect(tokenValue("delay-beat")).toBe("1150ms");
+    expect(tokenValue("duration-beat")).toBe("400ms");
+    expect(tokenValue("delay-thanks")).toBe("750ms");
+    expect(NIGHT_CSS).toMatch(
+      /\.s-thanks \.sd-main\s*\{[^}]*animation:\s*enter var\(--duration-enter\) var\(--ease-out\) var\(--delay-thanks\)/,
+    );
+    expect(NIGHT_CSS).toMatch(
+      /@container \(min-width: 720px\)\s*\{\s*\.sd-route\s*\{[^}]*right:\s*0[^}]*width:\s*58%[^}]*height:\s*100%/,
+    );
+  });
+
+  it("kills the route and the wordmark beat under reduced motion and in the lite tier", () => {
+    expect(NIGHT_CSS).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.sd-route \*[^}]*\.sd-brand i[^}]*animation:\s*none/,
+    );
+    expect(NIGHT_CSS).toMatch(/html\[data-lite\] \.sd \.sd-route \*[^}]*animation:\s*none/);
+  });
+
+  it("takes the route colours from tokens", () => {
+    for (const name of ["color-route-walk", "color-route-ride", "color-ripple", "filter-route"]) {
+      expect(tokenValue(name), `--${name}`).toBeDefined();
+    }
+    expect(tokenValue("color-ripple")).toBe("#7fa9ff");
   });
 });

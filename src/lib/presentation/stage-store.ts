@@ -19,6 +19,7 @@ export function rootClassFor(screen: StageScreen): string {
   if (screen === "status" || screen === "preparing" || screen === "back") {
     return `sd s-${screen} s-done`;
   }
+  if (screen === "done") return "sd s-done s-thanks";
   return `sd s-${screen}`;
 }
 

@@ -34,6 +34,8 @@ import type { AllocatedEntry } from "@/schemas/batch";
 
 import { FinishedBatch } from "./finished-batch";
 import { EntryForm } from "@/components/validation/entry-form";
+import { ThankYouRoute } from "@/components/night/thank-you-route";
+import { ProgressRow } from "@/components/validation/progress-row";
 import type { ValidationFormProps } from "./validation-form";
 
 /**
@@ -570,21 +572,24 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
             }}
           />
         ) : (
-          <div className="sd-main">
-            <div className="sd-hd">
-              <h2>{t("validate.finished.label")}</h2>
-              <p className="sd-sub">
-                {t("validate.finished.body").replace("{total}", String(view.total))}
-              </p>
-            </div>
-            {/*
+          <>
+            <ThankYouRoute />
+            <div className="sd-main">
+              <div className="sd-hd">
+                <h2>{t("validate.finished.label")}</h2>
+                <p className="sd-sub">
+                  {t("validate.finished.body").replace("{total}", String(view.total))}
+                </p>
+              </div>
+              {/*
               The queue-owning component stays mounted through this screen: submissions made on
               the final entries are still draining while these controls wait. Both stay
               unavailable — disabled with aria-busy semantics, and no routine saving message —
               until the checkpoint proves every placement stored.
             */}
-            <FinishedBatch locale={locale} gate={{ complete: gateComplete }} />
-          </div>
+              <FinishedBatch locale={locale} gate={{ complete: gateComplete }} />
+            </div>
+          </>
         )}
       </>
     );
@@ -656,16 +661,19 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
       ) : null}
       {/* Kept mounted while a takeover screen shows, so a half-typed correction survives. */}
       <div className={takeover ? "hidden" : "contents"}>
-        <EntryForm
-          key={view.entry.id}
-          locale={locale}
-          entry={view.entry}
-          onValidSubmit={handleValidSubmit}
-          progress={{ position: view.position, total: view.total }}
-          sentence={<EntryCard entry={view.entry} label={t("validate.entry.label")} />}
-          isLast={view.position >= view.total}
-          saveNotice={saveNotice}
-        />
+        {/* The container and the progress row persist across sentences; only the form is keyed. */}
+        <div className="sd-main">
+          <ProgressRow locale={locale} position={view.position} total={view.total} />
+          <EntryForm
+            key={view.entry.id}
+            locale={locale}
+            entry={view.entry}
+            onValidSubmit={handleValidSubmit}
+            sentence={<EntryCard entry={view.entry} label={t("validate.entry.label")} />}
+            isLast={view.position >= view.total}
+            saveNotice={saveNotice}
+          />
+        </div>
       </div>
     </>
   );

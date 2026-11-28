@@ -34,7 +34,7 @@ export function RatingCards({
   return (
     <fieldset aria-describedby={error ? "rating-error" : undefined}>
       <legend className="sd-lg sd-sr">{legend}</legend>
-      <div className="sd-opts">
+      <div className={value === null ? "sd-opts" : "sd-opts has-sel"}>
         {options.map((option) => {
           const visual = RATING_VISUALS[option.value];
           const selected = option.value === value;
@@ -59,6 +59,20 @@ export function RatingCards({
                   aria-hidden="true"
                 >
                   <path d={visual.icon} />
+                </svg>
+              </span>
+              {/* Before the label, so the label stays the last child the desktop layout styles. */}
+              <span className="sd-chk" aria-hidden="true">
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  strokeWidth="3.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M6.5 12.6l3.6 3.6L17.6 8.4" />
                 </svg>
               </span>
               <span>{option.label}</span>

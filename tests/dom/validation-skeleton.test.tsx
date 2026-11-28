@@ -216,16 +216,14 @@ describe("K-9 — the skeleton shares its structure with the real form, not a re
     const skeleton = mountSkeleton();
     const { ValidationForm } = await import("@/app/validate/[batchId]/validation-form");
     const real = mount(
-      <ValidationForm
-        locale="en"
-        datasetEntryId="D_1"
-        onValidSubmit={() => {}}
-        progress={{ position: 1, total: 5 }}
-      />,
+      <ValidationForm locale="en" datasetEntryId="D_1" onValidSubmit={() => {}} />,
     );
     try {
       for (const selector of [".sd-main", ".sd-prow", ".sd-body", ".sd-opts", ".sd-foot"]) {
         expect(skeleton.all(selector).length, `skeleton lacks ${selector}`).toBeGreaterThan(0);
+      }
+      // The real form is the per-sentence part (`.sd-entry`); the container and progress row persist.
+      for (const selector of [".sd-entry", ".sd-body", ".sd-opts", ".sd-foot"]) {
         expect(real.all(selector).length, `form lacks ${selector}`).toBeGreaterThan(0);
       }
       expect(skeleton.all('[data-skeleton-line="option"]')).toHaveLength(3);

@@ -147,6 +147,35 @@ describe("two-step judgment form: choose, then an explicit Next", () => {
   });
 });
 
+describe("the selected rating is unmistakable", () => {
+  it("sets aria-pressed, the check badge and has-sel on the group together", async () => {
+    expect(view.one(".sd-opts").className).not.toContain("has-sel");
+    expect(cards().every((c) => c.querySelector(".sd-chk") !== null)).toBe(true);
+    await choose(2);
+    expect(view.one(".sd-opts").className).toContain("has-sel");
+    expect(cards()[2]!.getAttribute("aria-pressed")).toBe("true");
+    expect(cards()[2]!.className).toMatch(/\bon\b/);
+    expect(cards().filter((c) => /\bon\b/.test(c.className))).toHaveLength(1);
+    // The badge is decorative and sits before the label.
+    const badge = cards()[2]!.querySelector(".sd-chk")!;
+    expect(badge.getAttribute("aria-hidden")).toBe("true");
+    expect(badge.nextElementSibling?.textContent).toBe("Incorrect");
+  });
+
+  it("gives the quiet cannot-evaluate option the same treatment", async () => {
+    await choose(3);
+    expect(cards()[3]!.getAttribute("aria-pressed")).toBe("true");
+    expect(cards()[3]!.className).toMatch(/skip on/);
+    expect(view.one(".sd-opts").className).toContain("has-sel");
+  });
+
+  it("opens the correction field inside a reveal wrapper", async () => {
+    await choose(2);
+    const field = view.one(".sd-fld");
+    expect(field.closest(".sd-rv .sd-rvi")).not.toBeNull();
+  });
+});
+
 describe("the correction rule", () => {
   it.each([1, 2])(
     "prefills the original and keeps Next disabled until edited (card %i)",

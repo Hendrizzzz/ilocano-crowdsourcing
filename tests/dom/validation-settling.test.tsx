@@ -252,6 +252,33 @@ describe("T-1 — a prefetched next entry is revealed at once", () => {
   });
 });
 
+describe("T-1b — the progress row persists across sentences", () => {
+  it("keeps the same segment nodes, advances the classes, and updates the accessible name", async () => {
+    h.prefetchScript.set(1, [async () => readyFor(1, E2)]);
+    h.saveScript.push(async () => recordedFor("OD_0001"));
+    mountRunner();
+    await view.settle();
+    const segs = view.all(".sd-seg");
+    expect(segs).toHaveLength(3);
+    const group = view.one(".sd-segs");
+    expect(group.getAttribute("aria-label")).toBe("Sentence 1 of 3");
+    expect(segs[0]!.className).toContain("now");
+
+    await answerFully();
+    await submitCurrent();
+    expect(instructionVisible("OD_0002")).toBe(true);
+
+    // The very same elements, so the fill can transition instead of being replaced.
+    const after = view.all(".sd-seg");
+    after.forEach((node, index) => expect(node).toBe(segs[index]));
+    expect(view.one(".sd-segs")).toBe(group);
+    expect(group.getAttribute("aria-label")).toBe("Sentence 2 of 3");
+    expect(segs[0]!.className).toContain("done");
+    expect(segs[1]!.className).toContain("now");
+    expect(view.one(".sd-cnt").textContent).toBe("2 of 3");
+  });
+});
+
 describe("T-2 — an unresolved prefetch waits for the grace, then shows the skeleton", () => {
   it("shows nothing new for the grace, then the skeleton, then reveals the moment it resolves", async () => {
     const prefetch = deferred<RequestNextEntryResult>();
@@ -520,10 +547,16 @@ describe("T-9 — the final entry finishes in place", () => {
     await answerFully();
     await submitCurrent();
     await lapseGuard();
+    expect(view.all("svg.sd-route")).toHaveLength(0);
     await answerFully();
     await submitCurrent();
     await view.settle();
     expect(view.container.textContent).toContain("Thank you.");
     expect(skeletonVisible()).toBe(false);
+    // The decorative route appears on the finished screen only, hidden from assistive technology.
+    const route = view.one("svg.sd-route");
+    expect(route.getAttribute("aria-hidden")).toBe("true");
+    expect(route.getAttribute("focusable")).toBe("false");
+    expect(route.querySelectorAll("a,button,[tabindex]")).toHaveLength(0);
   });
 });

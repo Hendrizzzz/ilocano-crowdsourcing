@@ -173,3 +173,31 @@ new sentence is replaced at once and only fades in over 160 ms; hover is brightn
 appears without animation; closing the sheet is instant. `prefers-reduced-motion` and the lite tier cut
 every animation above (no settle, enter, sentence fade or sheet motion) and keep the non-motion cues
 (selected state, progress change). `tests/unit/design-system.test.ts` enforces all of this.
+
+### Selection, reveals, anchoring, progress and the thank-you route
+
+- **A selected rating is unmistakable and not colour-only.** The card gets a tone tint (`--color-tone-*-tint`,
+  16% / 14% for the grey one), a 1 px tone border plus a 1 px ring in the same colour
+  (`--shadow-sel-*`), a 4 px halo on the icon, a 700 label, and a 20 px check badge that scales and fades
+  in over `--duration-ui`. The group gets `has-sel` and every other answer recedes to opacity 0.58.
+  `aria-pressed` is unchanged. The badge sits before the label in the DOM.
+- **No layout jump.** From the 720 px container up the sentence column is top-anchored
+  (`padding-top: clamp(56px, 14vh, 150px)`, `justify-content: flex-start`), so the correction box,
+  translation boxes and alerts only extend the page downward. On phones the answers stay bottom-anchored
+  in the thumb zone and the free space is consumed smoothly.
+- **Reveals.** The correction field, translation boxes, save alert and retry notice open with a height and
+  opacity animation (`--duration-reveal`, 300 ms, `--ease-out`; a grid `0fr` to `1fr` track with a clipped,
+  padded inner element so focus rings are not cut). This is a mount animation only: closing is instant,
+  because the blocks are unmounted. Reduced motion and the lite tier show them instantly.
+- **Progress persists.** The segments and count live outside the per-sentence form, so the same elements
+  stay mounted and the filling segment transitions (scaleX over `--duration-enter`, `--ease-out`); the
+  completed ones stay full. The first sentence starts in its active state with no entrance animation, and
+  the accessible name ("Sentence N of 5") updates in place.
+- **Thank-you route** (finished screen only). A decorative, `aria-hidden` SVG route (dotted walk, solid
+  ride, dotted walk) draws itself and lands on a blue pin, in the language of the Sadino route cards. The
+  base style is the FINAL state and the keyframes carry the start, so reduced motion and the lite tier show
+  the finished route. Timings: draw 150 ms to 1150 ms (1000 ms `--ease-standard`), pin lands at 1050 ms
+  (220 ms), ripple at 1150 ms (900 ms, once), the wordmark's blue dot beats at 1150 ms (400 ms, once), and
+  the text block and buttons enter at 750 ms (320 ms). Everything settles by about 1.4 s and the buttons
+  never wait for it. Phone: the SVG spans the top 66%; from the 720 px container up it is the right 58%,
+  full height.

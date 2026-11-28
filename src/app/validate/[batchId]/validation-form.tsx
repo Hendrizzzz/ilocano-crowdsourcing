@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { BatchProgress } from "@/components/ui/progress";
+import { Reveal } from "@/components/ui/reveal";
 import { RatingCards } from "@/components/validation/rating-cards";
 import { normalizeResearchText } from "@/lib/domain/text";
 import { isCorrectionRequired } from "@/lib/domain/validation-response";
@@ -20,8 +20,6 @@ export interface ValidationFormProps {
   readonly locale: InterfaceLocale;
   readonly datasetEntryId: string;
   readonly onValidSubmit: (payload: ValidationResponseInput) => void;
-  /** Where the participant is in the batch. Presentation only. */
-  readonly progress?: { readonly position: number; readonly total: number };
   /** The sentence being judged, rendered at the top of the scrolling body. */
   readonly sentence?: ReactNode;
   /** The last sentence of the batch: the primary button says Finish instead of Next. */
@@ -80,7 +78,6 @@ export function ValidationForm({
   locale,
   datasetEntryId,
   onValidSubmit,
-  progress,
   sentence,
   isLast = false,
   originalSentence,
@@ -171,7 +168,7 @@ export function ValidationForm({
 
   return (
     <form
-      className="sd-main"
+      className="sd-entry"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -179,21 +176,6 @@ export function ValidationForm({
         commit();
       }}
     >
-      {progress ? (
-        <div className="sd-prow">
-          <BatchProgress
-            index={progress.position}
-            total={progress.total}
-            label={t("validation.progress.label")
-              .replace("{position}", String(progress.position))
-              .replace("{total}", String(progress.total))}
-            count={t("validation.progress.count")
-              .replace("{position}", String(progress.position))
-              .replace("{total}", String(progress.total))}
-          />
-        </div>
-      ) : null}
-
       <div className="sd-body">
         {sentence}
         <RatingCards
@@ -208,74 +190,82 @@ export function ValidationForm({
         />
 
         {needsCorrection ? (
-          <div className="sd-fld">
-            <label className="sd-fl" htmlFor="correctedInstruction">
-              {t("validation.correction.label")}
-            </label>
-            <textarea
-              id="correctedInstruction"
-              name="correctedInstruction"
-              className="sd-ta"
-              rows={1}
-              lang="ilo"
-              spellCheck={false}
-              value={correction}
-              aria-invalid={correctionError ? true : undefined}
-              aria-describedby={showHint ? "correction-hint" : undefined}
-              onChange={(event) => {
-                setCorrection(event.currentTarget.value);
-                setFieldErrors({});
-              }}
-            />
-            {showHint ? (
-              <p id="correction-hint" className="sd-hint" role="status">
-                {t("validation.correction.hint")}
-              </p>
-            ) : null}
-          </div>
+          <Reveal>
+            <div className="sd-fld">
+              <label className="sd-fl" htmlFor="correctedInstruction">
+                {t("validation.correction.label")}
+              </label>
+              <textarea
+                id="correctedInstruction"
+                name="correctedInstruction"
+                className="sd-ta"
+                rows={1}
+                lang="ilo"
+                spellCheck={false}
+                value={correction}
+                aria-invalid={correctionError ? true : undefined}
+                aria-describedby={showHint ? "correction-hint" : undefined}
+                onChange={(event) => {
+                  setCorrection(event.currentTarget.value);
+                  setFieldErrors({});
+                }}
+              />
+              {showHint ? (
+                <p id="correction-hint" className="sd-hint" role="status">
+                  {t("validation.correction.hint")}
+                </p>
+              ) : null}
+            </div>
+          </Reveal>
         ) : null}
 
         {translationOpen && canTranslate ? (
-          <div className="sd-two">
-            <textarea
-              ref={englishBox}
-              name="englishTranslation"
-              className="sd-ta"
-              enterKeyHint="next"
-              autoCapitalize="sentences"
-              rows={1}
-              lang="en"
-              placeholder={TRANSLATION_TEXT.english}
-              aria-label={TRANSLATION_TEXT.englishAria}
-              value={english}
-              onChange={(event) => setEnglish(event.currentTarget.value)}
-            />
-            <textarea
-              name="filipinoTranslation"
-              className="sd-ta"
-              enterKeyHint="done"
-              rows={1}
-              lang="fil"
-              spellCheck={false}
-              placeholder={TRANSLATION_TEXT.filipino}
-              aria-label={TRANSLATION_TEXT.filipinoAria}
-              value={filipino}
-              onChange={(event) => setFilipino(event.currentTarget.value)}
-            />
-          </div>
+          <Reveal>
+            <div className="sd-two">
+              <textarea
+                ref={englishBox}
+                name="englishTranslation"
+                className="sd-ta"
+                enterKeyHint="next"
+                autoCapitalize="sentences"
+                rows={1}
+                lang="en"
+                placeholder={TRANSLATION_TEXT.english}
+                aria-label={TRANSLATION_TEXT.englishAria}
+                value={english}
+                onChange={(event) => setEnglish(event.currentTarget.value)}
+              />
+              <textarea
+                name="filipinoTranslation"
+                className="sd-ta"
+                enterKeyHint="done"
+                rows={1}
+                lang="fil"
+                spellCheck={false}
+                placeholder={TRANSLATION_TEXT.filipino}
+                aria-label={TRANSLATION_TEXT.filipinoAria}
+                value={filipino}
+                onChange={(event) => setFilipino(event.currentTarget.value)}
+              />
+            </div>
+          </Reveal>
         ) : null}
 
         {saveNotice?.kind === "failed" ? (
-          <p className="sd-alert" role="alert">
-            <b>{t("validation.failure.title")}</b>
-            {saveNotice.message}
-          </p>
+          <Reveal>
+            <p className="sd-alert" role="alert">
+              <b>{t("validation.failure.title")}</b>
+              {saveNotice.message}
+            </p>
+          </Reveal>
         ) : null}
         {saveNotice?.kind === "retrying" ? (
-          <p className="sd-retry" role="status">
-            <span className="sd-spin sm" aria-hidden="true" />
-            {t("validation.save.retrying")}
-          </p>
+          <Reveal>
+            <p className="sd-retry" role="status">
+              <span className="sd-spin sm" aria-hidden="true" />
+              {t("validation.save.retrying")}
+            </p>
+          </Reveal>
         ) : null}
       </div>
 

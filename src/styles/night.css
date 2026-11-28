@@ -87,6 +87,49 @@ body::-webkit-scrollbar,
     transform: none;
   }
 }
+@keyframes reveal {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes land {
+  from {
+    transform: scale(0);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes ripple {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.4);
+  }
+}
+@keyframes dotbeat {
+  50% {
+    transform: scale(1.7);
+  }
+}
 @keyframes settle {
   from {
     transform: scale(1.05);
@@ -195,6 +238,19 @@ body::-webkit-scrollbar,
 }
 /* A new sentence (or its skeleton) is replaced at once and only fades in. */
 .s-validate .sd-main {
+  animation: fade var(--duration-sentence) var(--ease-standard) both;
+}
+/* The per-sentence form: the container and progress row persist, this part is replaced at once. */
+.sd-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* Content-sized in an auto-height container (desktop), filling and shrinking in the fixed-height
+     phone shell so the body scrolls and the footer stays pinned. */
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.s-validate .sd-entry {
   animation: fade var(--duration-sentence) var(--ease-standard) both;
 }
 .sd-hd :is(h1, h2) {
@@ -453,17 +509,20 @@ fieldset {
   overflow: hidden;
   position: relative;
 }
-.sd-seg.done {
-  background: var(--color-ink);
-}
-.sd-seg.now::after {
+.sd-seg::after {
   content: "";
   position: absolute;
   inset: 0;
   background: var(--color-ink);
   transform-origin: left;
+  transform: scaleX(0);
+  transition: transform var(--duration-enter) var(--ease-out);
+}
+.sd-seg.done::after {
+  transform: scaleX(1);
+}
+.sd-seg.now::after {
   transform: scaleX(0.45);
-  transition: transform var(--duration-ui) var(--ease-standard);
 }
 .sd-cnt {
   font-size: 14px;
@@ -515,9 +574,12 @@ fieldset {
   letter-spacing: 0;
   text-align: left;
   cursor: pointer;
+  position: relative;
   transition:
     background var(--duration-ui) var(--ease-standard),
     border-color var(--duration-ui) var(--ease-standard),
+    opacity var(--duration-ui) var(--ease-standard),
+    box-shadow var(--duration-ui) var(--ease-standard),
     transform var(--duration-press) var(--ease-standard);
 }
 .sd-opt:active {
@@ -535,6 +597,7 @@ fieldset {
   align-items: center;
   justify-content: center;
   background: var(--sd-tone, var(--color-tone-skip));
+  transition: box-shadow var(--duration-ui) var(--ease-standard);
 }
 .sd-ic svg {
   stroke: var(--color-tone-icon);
@@ -559,10 +622,70 @@ fieldset {
 .sd-opt.skip .sd-ic svg {
   stroke: var(--color-tone-skip);
 }
+/* The selected rating must be unmistakable and not colour-only: a tinted fill, a tone border and
+   ring, a halo on the icon, a heavier label, a check badge, and the other answers recede. */
+.sd-opts.has-sel .sd-opt:not(.on) {
+  opacity: 0.58;
+}
+.sd-opt .sd-chk {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-round);
+  background: var(--sd-tone, var(--color-tone-skip));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity var(--duration-ui) var(--ease-standard),
+    transform var(--duration-ui) var(--ease-out);
+}
+.sd-opt .sd-chk svg {
+  stroke: var(--color-tone-icon);
+}
+.sd-opt.on .sd-chk {
+  opacity: 1;
+  transform: scale(1);
+}
 .sd-opt.on {
-  background: var(--color-ink-a12);
-  border-color: var(--color-ink-a90);
-  box-shadow: none;
+  font-weight: 700;
+}
+.sd-opt.on.ok {
+  background: var(--color-tone-ok-tint);
+  border-color: var(--color-tone-ok);
+  box-shadow: var(--shadow-sel-ok);
+}
+.sd-opt.on.warn {
+  background: var(--color-tone-warn-tint);
+  border-color: var(--color-tone-warn);
+  box-shadow: var(--shadow-sel-warn);
+}
+.sd-opt.on.bad {
+  background: var(--color-tone-bad-tint);
+  border-color: var(--color-tone-bad);
+  box-shadow: var(--shadow-sel-bad);
+}
+.sd-opt.on.skip {
+  background: var(--color-tone-skip-tint);
+  border-color: var(--color-tone-skip);
+  box-shadow: var(--shadow-sel-skip);
+  color: var(--color-ink);
+}
+.sd-opt.skip .sd-chk {
+  background: var(--color-tone-skip);
+  top: 50%;
+  right: 12px;
+  margin-top: -10px;
+}
+.sd-opt.on .sd-ic {
+  box-shadow: var(--shadow-icon-sel);
+}
+.sd-opt.skip.on .sd-ic {
+  box-shadow: var(--shadow-icon-sel-skip);
 }
 .sd-hint {
   margin: 0;
@@ -935,17 +1058,19 @@ fieldset {
     box-shadow: none;
     border-radius: 0;
   }
+  /* Top-anchored, not centred: the correction box, translation boxes and alerts only extend the page
+     downward, so the progress row, sentence and cards never move when they appear. */
   .s-validate .sd-main {
-    margin: auto;
+    margin: 0 auto;
     width: 100%;
-    max-width: 1040px;
+    max-width: 900px;
     height: auto;
     max-height: 100vh;
     max-height: 100dvh;
     flex: none;
-    padding: 0 48px 18px;
+    padding: clamp(56px, 14vh, 150px) 48px 18px;
     text-align: center;
-    justify-content: center;
+    justify-content: flex-start;
   }
   .s-validate .sd-stage {
     height: 100vh;
@@ -1064,7 +1189,10 @@ fieldset {
   }
   .sd-bgl,
   .sd-scr,
-  .sd-seg::after {
+  .sd-seg::after,
+  .sd-opt,
+  .sd-opt .sd-chk,
+  .sd-ic {
     transition: none !important;
   }
 }
@@ -1341,7 +1469,10 @@ html[data-lite] .sd .sd-scrim {
   animation: none;
 }
 html[data-lite] .sd-bgl,
-html[data-lite] .sd-scr {
+html[data-lite] .sd-scr,
+html[data-lite] .sd .sd-opt,
+html[data-lite] .sd .sd-opt .sd-chk,
+html[data-lite] .sd .sd-ic {
   transition: none;
 }
 html[data-lite] .sd-grain {
@@ -1389,4 +1520,102 @@ html:has(.s-validate) {
 .sd-main {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* A conditional block opens with height and opacity (mount animation; closing is instant). The
+   inner element clips the grid track, with padding and negative margin so focus rings are not cut. */
+.sd-rv {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: reveal var(--duration-reveal) var(--ease-out) both;
+}
+.sd-rvi {
+  overflow: hidden;
+  min-height: 0;
+  padding: 6px;
+  margin: -6px;
+}
+
+/* THANK YOU: the Sadino route draws itself and ends at the wordmark's blue dot, once, settling in
+   about 1.4 s. The BASE style is the FINAL state and the keyframes carry the start, so reduced
+   motion, the lite tier and any no-animation case show the finished route. */
+.sd-route {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 66%;
+  z-index: 1;
+  pointer-events: none;
+  overflow: visible;
+  filter: var(--filter-route);
+}
+.sd-route .walk {
+  fill: none;
+  stroke: var(--color-route-walk);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 11;
+}
+.sd-route .ride {
+  fill: none;
+  stroke: var(--color-route-ride);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sd-route .rmask {
+  fill: none;
+  stroke: var(--color-on-accent);
+  stroke-width: 14;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: draw var(--duration-route) var(--ease-standard) var(--delay-route) both;
+}
+.sd-route .dot {
+  fill: var(--color-accent);
+  stroke: var(--color-on-accent);
+  stroke-width: 2.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: land var(--duration-pin) var(--ease-out) var(--delay-pin) both;
+}
+.sd-route .ripple {
+  fill: none;
+  stroke: var(--color-ripple);
+  stroke-width: 2;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ripple var(--duration-ripple) var(--ease-out) var(--delay-ripple) both;
+}
+.s-thanks .sd-brand i {
+  display: inline-block;
+  animation: dotbeat var(--duration-beat) var(--ease-out) var(--delay-beat) both;
+}
+.s-thanks .sd-main {
+  animation: enter var(--duration-enter) var(--ease-out) var(--delay-thanks) both;
+}
+@container (min-width: 720px) {
+  .sd-route {
+    left: auto;
+    right: 0;
+    width: 58%;
+    height: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sd-rv,
+  .sd-entry,
+  .sd-route *,
+  .sd-brand i {
+    animation: none !important;
+  }
+}
+html[data-lite] .sd .sd-rv,
+html[data-lite] .sd .sd-entry,
+html[data-lite] .sd .sd-route *,
+html[data-lite] .sd .sd-brand i {
+  animation: none;
 }

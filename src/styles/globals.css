@@ -71,6 +71,10 @@
   --color-bar-on-accent: rgba(255, 255, 255, 0.35);
   --color-brand-dot: #6fa0ff;
   --color-link-soft: #a9c6ff;
+  /* The thank-you route, in the Sadino route-card language: dotted walk, solid ride, blue pin. */
+  --color-route-walk: rgba(246, 242, 235, 0.82);
+  --color-route-ride: rgba(246, 242, 235, 0.94);
+  --color-ripple: #7fa9ff;
 
   /* -- Rating tones --------------------------------------------------------
      Used ONLY on the icon disc of a rating card (and the quiet "cannot evaluate" outline). A
@@ -81,6 +85,11 @@
   --color-tone-bad: #ec6a62;
   --color-tone-skip: #a9b1bf;
   --color-tone-icon: #0b0e13;
+  /* Selected-card tints, one per tone (the grey one is the quiet "cannot evaluate" option). */
+  --color-tone-ok-tint: rgba(88, 194, 138, 0.16);
+  --color-tone-warn-tint: rgba(233, 178, 79, 0.16);
+  --color-tone-bad-tint: rgba(236, 106, 98, 0.16);
+  --color-tone-skip-tint: rgba(180, 187, 200, 0.14);
 
   /* -- Consent sheet (the one light surface) ------------------------------ */
   --color-sheet: #ffffff;
@@ -170,6 +179,13 @@
   --shadow-chip-on: 0 8px 22px -10px var(--color-accent-glow);
   --shadow-panel: 0 30px 70px -20px rgba(0, 0, 0, 0.7), inset 0 1px 0 var(--color-ink-a16);
   --shadow-field-glow: 0 0 0 4px var(--color-ink-a14);
+  /* A selected rating: a 1px ring in its own tone beside the 1px border, and a halo on the icon. */
+  --shadow-sel-ok: 0 0 0 1px var(--color-tone-ok);
+  --shadow-sel-warn: 0 0 0 1px var(--color-tone-warn);
+  --shadow-sel-bad: 0 0 0 1px var(--color-tone-bad);
+  --shadow-sel-skip: 0 0 0 1px var(--color-tone-skip);
+  --shadow-icon-sel: 0 0 0 4px var(--color-ink-a16);
+  --shadow-icon-sel-skip: inset 0 0 0 1.5px var(--color-tone-skip), 0 0 0 4px var(--color-ink-a14);
   --shadow-icon-skip: inset 0 0 0 1.5px var(--color-tone-skip);
   --shadow-text-title: 0 2px 30px rgba(0, 0, 0, 0.4);
   --shadow-text-sentence: 0 2px 26px rgba(0, 0, 0, 0.5);
@@ -177,6 +193,7 @@
   /* -- Photograph treatment ------------------------------------------------
      A warm, desaturated grade, darker again on the sentence screens, plus the scrims that keep
      type legible over any scene. */
+  --filter-route: drop-shadow(0 1px 5px rgba(0, 0, 0, 0.55));
   --filter-photo: saturate(0.74) contrast(1.1) brightness(0.78) sepia(0.14);
   --filter-photo-validate: saturate(0.55) contrast(1.06) brightness(0.6) sepia(0.18);
   --gradient-scrim:
@@ -223,6 +240,18 @@
   /* the two permitted loops: spinner and skeleton pulse */
   --duration-spin: 800ms;
   --duration-pulse: 1600ms;
+  /* a conditional block (correction, translation boxes, alerts) opening */
+  --duration-reveal: 300ms;
+  /* the thank-you route: draw, pin landing, ripple, wordmark dot beat, and the text entering */
+  --duration-route: 1000ms;
+  --delay-route: 150ms;
+  --duration-pin: 220ms;
+  --delay-pin: 1050ms;
+  --duration-ripple: 900ms;
+  --delay-ripple: 1150ms;
+  --duration-beat: 400ms;
+  --delay-beat: 1150ms;
+  --delay-thanks: 750ms;
   /* enter and exit */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   /* state change */

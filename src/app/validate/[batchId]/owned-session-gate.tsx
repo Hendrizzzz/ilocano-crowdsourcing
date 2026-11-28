@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { StageScreen } from "@/components/night/stage-screen";
+import { ThankYouRoute } from "@/components/night/thank-you-route";
 import { StatusScreen } from "@/components/night/status-screen";
 import { ValidationSkeleton } from "@/components/validation/validation-skeleton";
 import type { InterfaceLocale } from "@/lib/domain/locale";
@@ -161,6 +162,7 @@ function OwnedSessionGateRequest({
     return (
       <>
         <StageScreen screen="done" scene="done" />
+        <ThankYouRoute />
         <div className="sd-main">
           <div className="sd-hd">
             <h2>{t("validate.finished.label")}</h2>
