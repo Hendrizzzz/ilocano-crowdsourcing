@@ -63,8 +63,8 @@ tokens named `paper*` keep their names for that reason and now hold dark values.
 | 1 | Single **light** warm substrate; no dark substrate token | **Dark substrate** (`--color-night`) behind a photograph |
 | 2 | Hard zero-blur offset shadows, 2px ink borders everywhere | One-pixel `--color-line` borders; soft glow shadows only on the primary button and panels (`--shadow-*`) |
 | 3 | No gradients | **Gradients are allowed as scrims and vignette** over the photograph (`--gradient-*`), nowhere else |
-| 4 | No translucency / `backdrop-blur` on content | **Translucent glass panels with backdrop blur** are the core surface |
-| 5 | Paper-grain overlay at 0.035 | A film-grain layer on the photograph (`.sd-grain`, 0.14 overlay), part of the backdrop only |
+| 4 | No translucency / `backdrop-blur` on content | **Translucent glass panels with backdrop blur**, on the large panels and the consent scrim only; cards, chips and fields use solid semi-opaque surfaces |
+| 5 | Paper-grain overlay at 0.035 | A film-grain layer on the photograph: a pre-rendered 128 px noise tile (`public/grain.png`) at 0.14 opacity, no blend mode, absent in the lite tier |
 | 6 | Staggered entrance motion rejected; 100–180ms transitions only | A 1s staggered entrance rise and a 1.4s photograph cross-fade, all disabled under reduced motion |
 | 7 | Pill buttons rejected; 10px radius | Pill **chips**; 18px buttons; 30px panels |
 | 8 | Display type capped at 5rem, uppercase tracking labels, monospace metadata | Larger display type (up to 92px on the welcome headline); IBM Plex Sans only; no monospace role |
@@ -136,3 +136,6 @@ section 2 if it contradicts the earlier system, and run `pnpm run verify`.
 - `prefers-reduced-motion` switches off every animation and shortens every transition.
 - Quick-rating auto-advance waits 420ms and is cancelled by choosing another card or opening the
   translation boxes. It never gates saving.
+
+See `docs/PERFORMANCE-AND-RESILIENCE.md` for the entry-change timings, the input guard, the lite tier
+(and why its signals never leave the browser), safe areas and the manual test matrix.
