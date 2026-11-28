@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { StageScreen } from "@/components/night/stage-screen";
 import { Card } from "@/components/ui/card";
 import { translatorFor } from "@/lib/i18n/copy";
 
@@ -21,30 +22,31 @@ export default async function ReadyPage() {
 
   return (
     <>
-      <main id="main" className="mx-auto w-full max-w-3xl px-5 sm:px-8">
-        <section className="section-y flex flex-col gap-6">
+      <StageScreen screen="status" scene="hero" />
+      <div className="sd-main sd-prose">
+        <section className="flex flex-col gap-6 pt-20">
           <div>
             <h1 className="text-title">{t("ready.title")}</h1>
             <p className="text-lead text-ink-muted mt-3 max-w-2xl">{t("ready.lead")}</p>
           </div>
 
           <Card tone="raised" className="flex flex-col gap-4 p-6">
-            <p className="label-meta text-accent">{t("ready.starting.label")}</p>
+            <p className="label-meta text-link-soft">{t("ready.starting.label")}</p>
             <ul className="text-small text-ink flex flex-col gap-3">
               <li className="flex gap-3">
-                <span aria-hidden="true" className="text-accent">
+                <span aria-hidden="true" className="text-link-soft">
                   01
                 </span>
                 <span>{t("ready.starting.item1")}</span>
               </li>
               <li className="flex gap-3">
-                <span aria-hidden="true" className="text-accent">
+                <span aria-hidden="true" className="text-link-soft">
                   02
                 </span>
                 <span>{t("ready.starting.item2")}</span>
               </li>
               <li className="flex gap-3">
-                <span aria-hidden="true" className="text-accent">
+                <span aria-hidden="true" className="text-link-soft">
                   03
                 </span>
                 <span>{t("ready.starting.item3")}</span>
@@ -95,11 +97,11 @@ export default async function ReadyPage() {
             achieving it as a side effect of having no links at all.
           */}
           <Card tone="raised" className="flex flex-col gap-4 p-6">
-            <p className="label-meta text-accent">{t("ready.notStarted.label")}</p>
+            <p className="label-meta text-link-soft">{t("ready.notStarted.label")}</p>
             <p className="text-small text-ink-muted">{t("ready.notStarted.body")}</p>
             <Link
               href="/start"
-              className="border-ink bg-accent text-paper border-accent-press hover:bg-accent-press rounded-pill text-label inline-flex w-fit items-center gap-2 border-2 px-5 py-3"
+              className="border-line bg-accent text-on-accent border-accent-press hover:bg-accent-press rounded-pill text-label inline-flex w-fit items-center gap-2 border-2 px-5 py-3"
             >
               {t("ready.notStarted.cta")}
             </Link>
@@ -133,11 +135,11 @@ export default async function ReadyPage() {
             internal href set is asserted by `tests/unit/onboarding-routes.test.tsx`.
           */}
           <Card tone="raised" className="flex flex-col gap-4 p-6">
-            <p className="label-meta text-accent">{t("ready.begin.label")}</p>
+            <p className="label-meta text-link-soft">{t("ready.begin.label")}</p>
             <p className="text-small text-ink-muted">{t("ready.begin.body")}</p>
             <Link
               href="/validate"
-              className="border-ink bg-accent text-paper border-accent-press hover:bg-accent-press rounded-pill text-label inline-flex w-fit items-center gap-2 border-2 px-5 py-3"
+              className="border-line bg-accent text-on-accent border-accent-press hover:bg-accent-press rounded-pill text-label inline-flex w-fit items-center gap-2 border-2 px-5 py-3"
             >
               {t("ready.begin.cta")}
             </Link>
@@ -148,7 +150,7 @@ export default async function ReadyPage() {
             <p className="text-small text-ink-muted">{t("ready.stop.body")}</p>
           </Card>
         </section>
-      </main>
+      </div>
     </>
   );
 }

@@ -6,15 +6,12 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import HomePage from "@/app/page";
 import ReadyPage, { generateMetadata as readyGenerateMetadata } from "@/app/ready/page";
 import StartPage, { generateMetadata as startGenerateMetadata } from "@/app/start/page";
-import { AnswerGroup } from "@/components/validation/answer-option";
-import { answerOptionClasses } from "@/components/validation/answer-option-styles";
-import type { InterfaceLocale } from "@/lib/domain/locale";
+import { LevelChoices } from "@/components/night/level-choices";
 import { translatorFor } from "@/lib/i18n/copy";
 import { submitControlState } from "@/lib/validators/onboarding-flow";
 import {
   ILOCANO_PROFICIENCY_CHOICES,
   ILOCANO_PROFICIENCY_QUESTION,
-  ILOCANO_PROFICIENCY_SUPPORTING_COPY,
   toIlocanoProficiency,
 } from "@/schemas/validator";
 
@@ -98,18 +95,6 @@ vi.mock("next/headers", () => ({
 }));
 
 /**
- * The screening form, imported lazily so the mocks above are in place first.
- *
- * `locale` is passed explicitly because the form takes it as a required prop rather than reading
- * a context: a client island cannot read the server's context, and a prop is what keeps the
- * server-rendered HTML and the hydrated tree agreeing on the language.
- */
-async function renderScreeningForm(locale: InterfaceLocale = "en"): Promise<string> {
-  const { ScreeningForm } = await import("@/app/start/screening-form");
-  return renderToStaticMarkup(<ScreeningForm locale={locale} />);
-}
-
-/**
  * Renders a route page component, which is `async` because it reads the locale cookie.
  *
  * `renderToStaticMarkup` takes an element and cannot await a component, so the await happens here.
@@ -120,29 +105,11 @@ async function renderRoute(Page: () => Promise<React.ReactElement>): Promise<str
   return renderToStaticMarkup(await Page());
 }
 
-/**
- * Pulls the `class` attribute off every `<button role="radio">` in rendered markup.
- *
- * This is the whole point of the neutrality assertions below. Comparing a constant to
- * itself proves nothing; the guarantee is about what a participant can SEE, so it has
- * to be read out of the markup the participant receives.
- */
-function radioOptionClasses(html: string): string[] {
-  return [...html.matchAll(/<button[^>]*role="radio"[^>]*class="([^"]*)"/g)].map(
-    (match) => match[1],
-  );
+/** Pulls the `class` attribute off every level chip in rendered markup. */
+function chipClasses(html: string): string[] {
+  return [...html.matchAll(/<button[^>]*class="(sd-chip[^"]*)"/g)].map((match) => match[1] ?? "");
 }
 
-/**
- * The internal routes this app actually serves, read from the App Router directory rather
- * than listed by hand.
- *
- * A hand-written list of routes is a second place to update when a route is added, and it
- * drifts silently: the list keeps asserting that a deleted route exists long after the
- * directory no longer has it. `readdirSync` makes the filesystem the authority, so this
- * cannot go stale, and a link to a route that does not exist fails here rather than
- * producing a 404 for a participant.
- */
 const KNOWN_ROUTES = readdirSync(join(process.cwd(), "src", "app"), {
   withFileTypes: true,
 })
@@ -224,12 +191,12 @@ describe("landing route", () => {
     html = await renderRoute(HomePage);
   });
 
-  it("hands off to screening through one entry action", () => {
-    // The hand-off is a button island rather than a link now: where it goes
-    // depends on what this browser holds, which only the browser knows. The
-    // static markup therefore carries the action, not the destination.
-    expect(html).toMatch(/Start validation/);
-    expect((html.match(/<button/g) ?? []).length).toBe(1);
+  it("is the welcome screen: one h1, the level scale and one agreement control", () => {
+    // WEAKNESS: renderToStaticMarkup never runs an effect, so a client-side swap to another screen after hydration (for example a stored attempt replacing the form) is invisible here, and the heading count could be right while the live page differs.
+    expect((html.match(/<h1/g) ?? []).length).toBe(1);
+    expect(html).toContain("Rate 5 Ilocano sentences");
+    expect(html).toContain("Agree and start");
+    expect((html.match(/type="submit"/g) ?? []).length).toBe(1);
   });
 
   it("no longer says the study is not open", () => {
@@ -237,25 +204,12 @@ describe("landing route", () => {
     expect(html).not.toMatch(/Opens once screening ships/i);
   });
 
-  it("has exactly one h1", () => {
-    expect((html.match(/<h1/g) ?? []).length).toBe(1);
-  });
-
-  it("offers a single entry action with no second resume card", () => {
-    // One button, not a link-plus-card pair. The server markup cannot know what
-    // the browser holds, so it renders the start label; the island relabels
-    // after hydration where an attempt exists.
-    expect(html).toMatch(/Start validation/);
+  it("offers no second resume card; a returning visitor gets the welcome-back screen instead", () => {
+    // WEAKNESS: the absence checks are literal phrases, so a resume control reintroduced under new wording (a differently named continue card) would pass, because the guard only knows the two retired strings.
+    // The server markup cannot know what the browser holds, so it renders the form; the island
+    // swaps to "Welcome back" after hydration where an attempt exists.
     expect(html).not.toMatch(/Already started\?/);
     expect(html).not.toMatch(/Continue as that validator/);
-  });
-
-  it("keeps the introduction copy from the shell phase", () => {
-    expect(html).toContain("Check the Ilocano.");
-    // Voluntariness lives on the screening screen now, where the ethics rule
-    // requires it (same screen as the question, above the submit) — asserted
-    // there rather than duplicated here.
-    expect(html).toContain("Taking part is voluntary");
   });
 });
 
@@ -265,20 +219,15 @@ describe("screening route", () => {
     html = await renderRoute(StartPage);
   });
 
-  it("has exactly one h1 and a distinct page title", () => {
+  it("renders the same welcome screen as the landing route", async () => {
+    // WEAKNESS: equality of the two static renders cannot see a difference that only appears after hydration, such as a route-specific effect or a stage override, so the two routes could still diverge in the browser.
     expect((html.match(/<h1/g) ?? []).length).toBe(1);
+    expect(html).toBe(await renderRoute(HomePage));
   });
 
   it("declares real route metadata rather than a placeholder", async () => {
-    // Low severity, but it was untested and the failure is silent: replacing a required
-    // page title with "Nowhere" passes every behavioural assertion in this file, because
-    // `renderToStaticMarkup` does not emit the metadata object at all. Asserted against
-    // the imported metadata rather than the HTML, since that is the only place it exists.
-    //
-    // `generateMetadata` rather than a static `metadata` export, because the title is interface
-    // copy: a static export is English for every participant forever, which is the failure this
-    // change exists to remove. It is therefore a function, and the assertion awaits it - which
-    // also proves it does not throw when no cookie is present.
+    // `renderToStaticMarkup` does not emit the metadata object at all, so it is asserted against
+    // the imported function, which also proves it does not throw when no cookie is present.
     const startMetadata = await startGenerateMetadata();
 
     expect(startMetadata.title).toBe("Screening");
@@ -289,17 +238,7 @@ describe("screening route", () => {
   });
 
   it("does not promise sentences that /ready says are not switched on yet", async () => {
-    // ROUND SIX W3. Two routes in one flow contradicted each other on a fact a participant
-    // can act on. `/start`'s metadata said "then you can start checking sentences"; `/ready`
-    // said "Receiving sentences is the next part of the study and is not switched on yet".
-    //
-    // The inconsistency is in the *metadata description*, which is the tab title and the
-    // search snippet, so it is copy a participant reads before arriving anywhere. It is new
-    // copy from this change: `/start` did not exist before it.
-    //
-    // Asserted here as a cross-route invariant rather than as two independent string checks,
-    // because the defect was never that either sentence was individually odd - it was that
-    // the pair disagreed. A test on each route alone would have passed.
+    // A cross-route invariant: the pair of routes must agree, not each be individually odd.
     const ready = await renderRoute(ReadyPage);
     const startMetadata = await startGenerateMetadata();
 
@@ -308,151 +247,92 @@ describe("screening route", () => {
       startMetadata.description,
       "/start metadata promises sentences that /ready says are not switched on",
     ).not.toMatch(/start checking sentences|check sentences|start validating/i);
-
-    // And the honest version is present: what this route is actually for.
     expect(startMetadata.description).toMatch(/data-use notice and agree/i);
   });
 
-  it("asks the approved question verbatim", () => {
+  it("keeps the approved question for assistive technology beside the visible legend", () => {
+    // WEAKNESS: the text is searched for anywhere in the markup, so it could be moved outside the fieldset legend (losing its accessible-name role) and this assertion would still pass.
+    expect(html).toContain("Your Ilocano level");
     expect(html).toContain(ILOCANO_PROFICIENCY_QUESTION);
   });
 
-  it("shows the approved supporting copy", () => {
-    expect(html).toContain(ILOCANO_PROFICIENCY_SUPPORTING_COPY);
-  });
-
-  it("states the voluntary-participation notice on the same screen as the question", () => {
-    // A notice only reachable from another page is a notice a participant can skip.
-    expect(html).toMatch(/Taking part is voluntary/);
-    expect(html).toMatch(/stop at any time/);
-  });
-
-  it("states that no identifying information is collected", () => {
-    expect(html).toMatch(/do not ask for your name, email address, student ID, or phone/i);
-  });
-
-  it("does not claim the code exists only in the browser, because it does not", () => {
-    // The code is ALSO in the study database, as /ready states outright. The two routes
-    // used to contradict each other inside one flow, and a test asserted the inaccurate
-    // string verbatim — protecting the error from review rather than catching it.
-    expect(html).not.toMatch(/random code held only in this browser/i);
-
-    expect(html).toMatch(/anonymous study attempt/i);
-    expect(html).toMatch(/does not identify a distinct person/i);
-  });
-
-  it("places every notice statement ABOVE the first submit control", () => {
-    // Position is the guarantee. An earlier revision rendered the form first and a
-    // comment claimed the notice was "impossible to submit without having seen", which
-    // was false: the Continue button was above it, so the question could be answered
-    // and submitted having read nothing at all.
-    const noticeAt = html.indexOf("How your data will be used");
+  it("keeps the agreement statement and the notice link next to the single submit control", () => {
+    // WEAKNESS: the 400 character window and the dialog attribute pattern are positional proxies; a statement rendered visually far from the button by CSS, or a link that no longer opens the sheet, would still satisfy them.
+    const statementAt = html.indexOf("I am 18 or older and agree to the ");
     const submitAt = html.indexOf('type="submit"');
-
-    expect(noticeAt).toBeGreaterThan(-1);
     expect(submitAt).toBeGreaterThan(-1);
-    expect(noticeAt).toBeLessThan(submitAt);
+    // The statement and its link sit directly after the control the participant presses.
+    expect(statementAt).toBeGreaterThan(submitAt);
+    expect(statementAt - submitAt).toBeLessThan(400);
+    expect(html).toMatch(/aria-haspopup="dialog"[^>]*>consent</);
+  });
 
-    // And each individual statement, not just the card heading.
-    for (const statement of [
-      /Taking part is voluntary/,
-      /do not ask for your name/,
-      /anonymous study attempt/,
-    ]) {
-      const at = html.search(statement);
-      expect(at).toBeGreaterThan(-1);
-      expect(at).toBeLessThan(submitAt);
-    }
+  it("does not display the notice inline; the sheet holds it (see consent-sheet)", () => {
+    // WEAKNESS: only two literal strings are checked for absence; a differently worded copy of the notice rendered inline, or the sheet opened by default through an effect, would not be noticed in static markup.
+    expect(html).not.toMatch(/Taking part is voluntary/);
+    expect(html).not.toContain('role="dialog"');
   });
 });
 
-describe("screening form neutrality", () => {
-  it("renders every unselected option with the exact frozen unselected class", async () => {
-    // The real assertion. If `AnswerGroup` were bypassed, or handed a per-option
-    // `className`, or if `answerOptionClasses` gained a parameter, this goes red -
-    // whereas comparing the constant to itself, as the earlier revision did, could
-    // not go red for any possible change to the screen.
-    const html = await renderScreeningForm();
-    const rendered = radioOptionClasses(html);
-    const expected = answerOptionClasses({ selected: false });
+describe("level scale neutrality", () => {
+  const OPTIONS = ILOCANO_PROFICIENCY_CHOICES.map((choice) => ({
+    value: choice.value,
+    label: choice.label,
+  }));
+  function render(props: { value: string | null; disabled?: boolean }) {
+    return renderToStaticMarkup(
+      <LevelChoices
+        legend="Your Ilocano level"
+        approvedQuestion={ILOCANO_PROFICIENCY_QUESTION}
+        options={OPTIONS}
+        value={props.value}
+        onChange={() => {}}
+        disabled={props.disabled}
+      />,
+    );
+  }
 
-    expect(rendered).toHaveLength(ILOCANO_PROFICIENCY_CHOICES.length);
-    for (const actual of rendered) {
-      expect(actual).toBe(expected);
-    }
+  it("renders every unselected chip with the identical class and nothing pressed", () => {
+    // WEAKNESS: the class strings are compared as text, so a per-chip inline style or a data attribute that changed one chip's appearance without touching its class would leave every chip class identical and pass.
+    const html = render({ value: null });
+    const classes = chipClasses(html);
+    expect(classes).toHaveLength(ILOCANO_PROFICIENCY_CHOICES.length);
+    expect(new Set(classes).size).toBe(1);
+    expect(html).not.toContain('aria-pressed="true"');
   });
 
-  it("gives no unselected screening option an accent surface", async () => {
-    const html = await renderScreeningForm();
-
-    // State-dependent classes are stripped before the weight checks, because a
-    // `hover:shadow-brutal-md` is a reaction to the pointer being on THAT option and
-    // appears on all five identically. It is not static weight, and asserting against it
-    // would be asserting against the shared design rather than at neutrality.
-    const staticClasses = (className: string): string =>
-      className
-        .split(" ")
-        .filter((token) => !/^(hover|active|focus-visible|disabled|group-)/.test(token))
-        .join(" ");
-
-    for (const actual of radioOptionClasses(html)) {
-      const resting = staticClasses(actual);
-
-      expect(resting).not.toMatch(/accent/);
-      // The resting shadow must be the smallest one, not the elevated one the selected
-      // state uses. This is the difference between "raised" and "not raised".
-      expect(resting).toContain("shadow-brutal-sm");
-      expect(resting).not.toMatch(/shadow-brutal-(md|lg|xl)/);
-      expect(resting).toMatch(/border-answer-border/);
-    }
+  it("renders exactly the five approved choices, in the approved order, with no hints", () => {
+    // WEAKNESS: the regular expression reads labels from one markup shape, so a sixth chip with a different structure, or a reordering that keeps this shape, depends entirely on the pattern matching the changed markup.
+    const html = render({ value: null });
+    const labels = [...html.matchAll(/<span>([^<]+)<\/span><\/span><span class="sd-cmark"/g)].map(
+      (m) => m[1],
+    );
+    expect(labels).toEqual(ILOCANO_PROFICIENCY_CHOICES.map((choice) => choice.label));
   });
 
-  it("raises the resting weight only after selection", async () => {
-    // The positive half, so the check above cannot pass by the selected and unselected
-    // sets being identical.
-    const unselected = answerOptionClasses({ selected: false });
-    const selected = answerOptionClasses({ selected: true });
-
-    expect(unselected).not.toBe(selected);
-    expect(selected).toMatch(/shadow-brutal-md/);
-    expect(unselected).toMatch(/shadow-brutal-sm/);
+  it("lights five bars for the highest level down to one for the lowest", () => {
+    // WEAKNESS: the bars are counted from markup classes only; a stylesheet change that hid or recoloured a lit bar would leave the counts correct while the participant saw a different scale.
+    const html = render({ value: null });
+    const lit = [...html.matchAll(/<span class="sd-lv"[^>]*>(.*?)<\/span>/g)].map(
+      (m) => (m[1]!.match(/class="on"/g) ?? []).length,
+    );
+    expect(lit).toEqual([5, 4, 3, 2, 1]);
   });
 
-  it("renders exactly the five approved choices, in the approved order", async () => {
-    const html = await renderScreeningForm();
-
-    const positions = ILOCANO_PROFICIENCY_CHOICES.map((choice) => html.indexOf(choice.label));
-    for (const position of positions) expect(position).toBeGreaterThan(-1);
-
-    const ascending = [...positions].sort((a, b) => a - b);
-    expect(positions).toEqual(ascending);
-    expect((html.match(/role="radio"/g) ?? []).length).toBe(ILOCANO_PROFICIENCY_CHOICES.length);
+  it("marks exactly the selected chip pressed", () => {
+    // WEAKNESS: the selected value is supplied by the test, so a form that passed a different value to the chips than the participant chose is outside what this rendering of the component can show.
+    const html = render({ value: "basic" });
+    expect((html.match(/aria-pressed="true"/g) ?? []).length).toBe(1);
+    expect(chipClasses(html).filter((c) => c.includes(" on"))).toHaveLength(1);
   });
 
-  it("adds no hint to any screening option", async () => {
-    // A per-option hint is precisely how a screening question gets nudged, and the
-    // option markup is shared with validation answers, so this is a real risk to guard.
-    const html = await renderScreeningForm();
-    expect(html).not.toMatch(/Recommended|Ideal|Best answer|Required for/);
+  it("disables every chip while pending, so the answer cannot change mid-write", () => {
+    // WEAKNESS: the pending state is passed in as a prop here, so a form that forgot to pass `disabled` while a write runs is not caught; only the dom screening test observes the real pending state.
+    const html = render({ value: null, disabled: true });
+    const buttons = [...html.matchAll(/<button[^>]*>/g)].map((m) => m[0]);
+    expect(buttons).toHaveLength(ILOCANO_PROFICIENCY_CHOICES.length);
+    for (const button of buttons) expect(button).toContain("disabled");
   });
-
-  it("labels the group with the approved question, for assistive technology", async () => {
-    const html = await renderScreeningForm();
-    expect(html).toContain('role="radiogroup"');
-    expect(html).toMatch(/aria-label="How comfortable are you with Ilocano\?"/);
-  });
-
-  it("offers no way to continue without answering", async () => {
-    // The methodology correction admits no decline: the form carries exactly
-    // one submit control, and no control on it submits without a selection.
-    const html = await renderScreeningForm();
-    expect(html).not.toMatch(/Skip and continue without answering/);
-    expect((html.match(/type="submit"/g) ?? []).length).toBe(1);
-  });
-
-  // The resume note ("an existing identity will be resumed, not duplicated") was removed by
-  // owner decision (main `5372074`): the sentence no longer exists, so no test asserts it.
-  // Its guard-weakness.ts entry was removed with it — the audit fails on stale entries.
 });
 
 describe("the submit control while a Server Action is in flight", () => {
@@ -483,86 +363,6 @@ describe("the submit control while a Server Action is in flight", () => {
   it("omits aria-busy entirely when idle, rather than setting it false", () => {
     const html = renderToStaticMarkup(<div aria-busy={submitControlState(false, EN).ariaBusy} />);
     expect(html).not.toMatch(/aria-busy/);
-  });
-});
-
-describe("the answer control in a pending or errored state", () => {
-  const OPTIONS = ILOCANO_PROFICIENCY_CHOICES.map((choice) => ({
-    value: choice.value,
-    label: choice.label,
-  }));
-
-  it("disables every option while pending, so the answer cannot change mid-write", () => {
-    const html = renderToStaticMarkup(
-      <AnswerGroup legend="Question" options={OPTIONS} value={null} onChange={() => {}} disabled />,
-    );
-
-    const buttons = [...html.matchAll(/<button[^>]*role="radio"[^>]*>/g)].map((m) => m[0]);
-    expect(buttons).toHaveLength(OPTIONS.length);
-    for (const button of buttons) {
-      expect(button).toMatch(/\sdisabled/);
-    }
-  });
-
-  it("keeps the unselected class while disabled, so a disabled option is not restyled", () => {
-    // Disabling must not smuggle in a visual change that reads as emphasis.
-    const html = renderToStaticMarkup(
-      <AnswerGroup legend="Question" options={OPTIONS} value={null} onChange={() => {}} disabled />,
-    );
-
-    for (const actual of radioOptionClasses(html)) {
-      expect(actual).toBe(answerOptionClasses({ selected: false }));
-    }
-  });
-
-  it("announces an error assertively, marks the group invalid, and wires the description", () => {
-    const html = renderToStaticMarkup(
-      <AnswerGroup
-        legend="Question"
-        options={OPTIONS}
-        value={null}
-        onChange={() => {}}
-        error="We could not accept that answer."
-      />,
-    );
-
-    expect(html).toMatch(/role="alert"/);
-    expect(html).toContain("We could not accept that answer.");
-    expect(html).toMatch(/aria-invalid="true"/);
-
-    // The group must point at the error node, or a screen reader announces the failure
-    // with no context.
-    const describedBy = /aria-describedby="([^"]*)"/.exec(html)?.[1] ?? "";
-    const errorId = /id="([^"]*)"[^>]*role="alert"/.exec(html)?.[1] ?? "";
-    expect(errorId).not.toBe("");
-    expect(describedBy.split(" ")).toContain(errorId);
-  });
-
-  it("renders no alert at all when there is no error", () => {
-    const html = renderToStaticMarkup(
-      <AnswerGroup legend="Question" options={OPTIONS} value={null} onChange={() => {}} />,
-    );
-
-    expect(html).not.toMatch(/role="alert"/);
-    expect(html).not.toMatch(/aria-invalid/);
-  });
-
-  it("marks exactly the selected option, and no other", () => {
-    const html = renderToStaticMarkup(
-      <AnswerGroup
-        legend="Question"
-        options={OPTIONS}
-        value={ILOCANO_PROFICIENCY_CHOICES[1].value}
-        onChange={() => {}}
-      />,
-    );
-
-    const classes = radioOptionClasses(html);
-    expect(classes).toHaveLength(OPTIONS.length);
-    expect(classes.filter((c) => c === answerOptionClasses({ selected: true }))).toHaveLength(1);
-    expect(classes.filter((c) => c === answerOptionClasses({ selected: false }))).toHaveLength(
-      OPTIONS.length - 1,
-    );
   });
 });
 

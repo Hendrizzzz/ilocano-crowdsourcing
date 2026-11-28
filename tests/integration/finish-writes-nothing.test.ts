@@ -61,8 +61,8 @@ describe("choosing to finish leaves every recorded response exactly as recorded"
     const before = await snapshotAllTables(db);
     const html = renderToStaticMarkup(await HomePage());
     expect(html).toContain("<h1");
-    expect(html).toContain("Check the Ilocano.");
-    expect(html).toContain("Start validation");
+    expect(html).toContain("Rate 5 Ilocano sentences");
+    expect(html).toContain("Agree and start");
     expect(FINISH_HREF).toBe("/");
 
     const after = await snapshotAllTables(db);

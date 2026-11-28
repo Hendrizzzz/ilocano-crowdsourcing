@@ -1,6 +1,11 @@
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScreeningForm } from "@/app/start/screening-form";
-import { CONSENT_AGREEMENT_LABEL, CONSENT_NOTICE_VERSION } from "@/lib/validators/consent";
+import {
+  CONSENT_AGREEMENT_LABEL,
+  CONSENT_NOTICE,
+  CONSENT_NOTICE_VERSION,
+} from "@/lib/validators/consent";
 import { ILOCANO_PROFICIENCY_CHOICES } from "@/schemas/validator";
 import { mount, neverResolves, type Mounted } from "./support/dom-harness";
 const h = vi.hoisted(() => ({
@@ -60,11 +65,13 @@ function form() {
   return view.one<HTMLFormElement>("form");
 }
 function radios() {
-  return view.all('button[role="radio"]') as HTMLButtonElement[];
+  return view.all(".sd-levels button") as HTMLButtonElement[];
 }
-function agree() {
-  view.press(view.one('input[type="checkbox"]'));
+function submitButton() {
+  return view.one<HTMLButtonElement>('button[type="submit"]');
 }
+/** "Agree and start" is the agreement itself; there is no separate checkbox to press. */
+function agree() {}
 function answer(index = 4) {
   view.press(radios()[index]!);
 }
@@ -85,37 +92,53 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 describe("explicit screening agreement", () => {
-  it("starts unchecked and preserves five ordered neutral proficiency labels", () => {
+  it("starts with nothing chosen and preserves five ordered proficiency labels", () => {
     // WEAKNESS: Markup and state are observed in happy-dom; CSS rendering and real keyboard focus remain outside this synthetic DOM test.
-    expect(view.one<HTMLInputElement>('input[type="checkbox"]').checked).toBe(false);
-    expect(view.container.textContent).toContain(CONSENT_AGREEMENT_LABEL);
+    expect(view.all('input[type="checkbox"]')).toHaveLength(0);
     expect(radios().map((r) => r.textContent)).toEqual(
       ILOCANO_PROFICIENCY_CHOICES.map((c) => c.label),
     );
+    expect(radios().every((r) => r.getAttribute("aria-pressed") === "false")).toBe(true);
     expect(new Set(radios().map((r) => r.className)).size).toBe(1);
+    expect(view.one("h1").textContent).toBe("Rate 5 Ilocano sentences");
+    expect(submitButton().textContent).toBe("Agree and start");
   });
-  it("refuses agreement absence before any resume, enrollment, or navigation", async () => {
-    // WEAKNESS: Action mocks record calls; a different unmocked persistence channel would not be counted by this no-request assertion.
+  it("keeps Agree and start disabled until a level is chosen, ranking the bars high to low", () => {
+    // WEAKNESS: The disabled flag and bar counts are read from the DOM; real focus order and CSS are outside this synthetic test.
+    expect(submitButton().disabled).toBe(true);
+    const lit = radios().map((r) => r.querySelectorAll(".sd-lv i.on").length);
+    expect(lit).toEqual([5, 4, 3, 2, 1]);
+    answer(0);
+    expect(submitButton().disabled).toBe(false);
+    expect(radios()[0]!.getAttribute("aria-pressed")).toBe("true");
+  });
+  it("sends no request when submitted without a level", async () => {
+    // WEAKNESS: The missing-answer branch is exercised; a proficiency-dependent refusal for a particular valid choice is covered separately.
     h.stored = "v-0123456789abcdef0123456789abcdef";
-    answer();
     await view.submitFormAndSettle(form());
     expect(h.enroll).toEqual([]);
     expect(h.resume).toEqual([]);
     expect(h.consent).toEqual([]);
     expect(h.pushes).toEqual([]);
-    const checkbox = view.one<HTMLInputElement>('input[type="checkbox"]');
-    expect(checkbox.getAttribute("aria-invalid")).toBe("true");
-    const error = view.one('[role="alert"]');
-    expect(error.id).toBe(checkbox.getAttribute("aria-describedby"));
-    expect(error.textContent).toMatch(/agree before continuing/);
-  });
-  it("requires an answer even when consent is checked", async () => {
-    // WEAKNESS: The missing-answer branch is exercised; a proficiency-dependent refusal for a particular valid choice is covered separately.
-    agree();
-    await view.submitFormAndSettle(form());
-    expect(h.enroll).toEqual([]);
-    expect(h.resume).toEqual([]);
     expect(view.container.textContent).toMatch(/pick one of the options/);
+  });
+  it("opens the unchanged notice in a modal sheet, closes on Escape and returns focus", async () => {
+    // WEAKNESS: happy-dom does not implement `inert` or a real focus trap, so only the attribute and the focus calls are observed.
+    const trigger = view.one<HTMLButtonElement>("button.sd-lnk");
+    trigger.focus();
+    view.press(trigger);
+    await view.settle();
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(document.activeElement).toBe(dialog);
+    for (const paragraph of CONSENT_NOTICE) expect(dialog.textContent).toContain(paragraph);
+    expect(dialog.textContent).toContain(CONSENT_AGREEMENT_LABEL);
+    expect(view.container.querySelector(".sd-stage")?.hasAttribute("inert") ?? true).toBe(true);
+    await act(async () => {
+      document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
   it.each(ILOCANO_PROFICIENCY_CHOICES.map((c, index) => ({ ...c, index })))(
     "enrolls the actual $value answer and displayed consent version",
@@ -128,16 +151,7 @@ describe("explicit screening agreement", () => {
       expect(h.pushes).toEqual(["/validate"]);
     },
   );
-  it("clears the agreement error when checked and permits resubmission", async () => {
-    // WEAKNESS: One error-and-recovery sequence is observed; a later third submission path could still behave differently.
-    answer();
-    await view.submitFormAndSettle(form());
-    agree();
-    expect(view.all('[role="alert"]')).toHaveLength(0);
-    await view.submitFormAndSettle(form());
-    expect(h.enroll).toHaveLength(1);
-  });
-  it("disables all options, checkbox and Continue during enrollment", async () => {
+  it("disables all options and Agree and start during enrollment", async () => {
     // WEAKNESS: A held enrollment promise establishes pending state; a real transport failure during that state is not simulated here.
     answer();
     agree();
@@ -145,8 +159,7 @@ describe("explicit screening agreement", () => {
     view.submitForm(form());
     await view.settle();
     expect(radios().every((r) => r.disabled)).toBe(true);
-    expect(view.one<HTMLInputElement>("input").disabled).toBe(true);
-    expect(view.one<HTMLButtonElement>('button[type="submit"]').disabled).toBe(true);
+    expect(submitButton().disabled).toBe(true);
     expect(h.pushes).toEqual([]);
   });
   it("does not persist agreement in a new browser storage field", async () => {
@@ -181,7 +194,7 @@ describe("legacy attempt agreement", () => {
     await view.settle();
     expect(h.consent).toHaveLength(1);
     expect(h.pushes).toEqual([]);
-    expect(view.one<HTMLInputElement>("input").disabled).toBe(true);
+    expect(submitButton().disabled).toBe(true);
   });
   it.each(["invalid", "persistence", "throttled", "not_configured"])(
     "retains the attempt on a %s consent refusal",

@@ -155,7 +155,9 @@ describe("every guard accounts for the mutation it does not catch", () => {
 
     it("found the entries it was supposed to find", () => {
       // The same non-vacuity guard. `everyEntry` cannot be checked for quality if it is empty.
-      expect(everyEntry.length).toBeGreaterThan(60);
+      // The night redesign retired the 23 table entries for deleted onboarding assertions (their
+      // replacements carry inline `WEAKNESS:` comments), so the floor dropped from 60 accordingly.
+      expect(everyEntry.length).toBeGreaterThan(30);
     });
 
     it("states a mutation in every entry, long enough to be one", () => {

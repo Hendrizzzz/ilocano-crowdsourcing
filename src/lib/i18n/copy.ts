@@ -16,26 +16,26 @@ export const ENGLISH_COPY = {
 
   "common.beforeYouStart": "Before you start",
   skipToContent: "Skip to content",
-  "landing.hero.title1": "Check the Ilocano.",
-  "landing.hero.title2": "Fix what’s off.",
-  "landing.hero.lead": "Data validation for SADINO",
+  "welcome.title": "Rate 5 Ilocano sentences",
+  "welcome.levelLegend": "Your Ilocano level",
+  "welcome.agree": "Agree and start",
+  "welcome.agree.before": "I am 18 or older and agree to the ",
+  "welcome.agree.link": "consent",
+  "welcome.agree.after": ".",
   "landing.cta.start": "Start validation",
   "landing.cta.continue": "Continue validation",
-  "landing.expectations.heading": "What to expect",
-  "landing.panel.task.label": "The task",
-  "landing.panel.task.title": "Five sentences at a time",
-  "landing.panel.task.body":
-    "You will see a short Ilocano navigation instruction. You judge the sentence and correct its wording when needed.",
-  "landing.panel.ask.label": "The ask",
-  "landing.panel.ask.title": "One question about you",
-  "landing.panel.ask.body":
-    "We ask how comfortable you are with Ilocano. That is background for the research record. " +
-    "It is not a score, and it does not change what you are asked to do.",
-  "landing.panel.keep.label": "What we keep",
-  "landing.panel.keep.title": "Your judgment, not your identity",
-  "landing.panel.keep.body":
-    "We store your evaluation, corrections, and any optional translations. We never " +
-    "ask for your name, your email, your student number, or your phone.",
+  "welcome.back.title": "Welcome back.",
+  "welcome.back.body": "Pick up where you left off.",
+  "status.closed.title": "The study is closed.",
+  "status.throttled.title": "Too many tries.",
+  "status.busy.title": "Still assigning your sentences.",
+  "status.persistence.title": "That did not come through.",
+  "status.exhausted.title": "Thank you.",
+  "status.noIdentity.title": "Answer the Ilocano question first.",
+  "status.screeningRequired.title": "Start a new attempt.",
+  "status.notFound.kicker": "Error 404",
+  "consent.sheet.title": "How your data will be used",
+  "consent.sheet.close": "Close",
 
   "resume.checking": "Checking…",
   "resume.unknown":
@@ -46,6 +46,7 @@ export const ENGLISH_COPY = {
     "Read how your responses will be used, answer the Ilocano question, and choose whether to take part.",
   "start.meta.title": "Screening",
   "start.meta.description": "Read the research data-use notice and agree before participating.",
+  /** The approved screening question; read by assistive technology beside the visible legend. */
   "screening.question": ILOCANO_PROFICIENCY_QUESTION,
   "screening.supporting": ILOCANO_PROFICIENCY_SUPPORTING_COPY,
   "screening.proficiency.native": ILOCANO_PROFICIENCY_CHOICES[0].label,
@@ -149,36 +150,35 @@ export const ENGLISH_COPY = {
   "validate.meta.description":
     "Evaluate Ilocano navigation sentences and correct them when needed.",
   "validate.entry.label": "The sentence",
-  "validate.entry.instructionLabel": "Ilocano sentence",
 
-  "validation.evaluation.legend": "What does this sentence do?",
+  "validation.evaluation.legend": "Rate this sentence",
   "validation.evaluation.correct_natural": EVALUATION_CHOICES[0].label,
   "validation.evaluation.correct_unnatural": EVALUATION_CHOICES[1].label,
   "validation.evaluation.incorrect": EVALUATION_CHOICES[2].label,
   "validation.evaluation.cannot_evaluate": EVALUATION_CHOICES[3].label,
-  "validation.evaluation.hint":
-    "Pick the closest fit. The second and third options require a correction.",
-  "validation.correction.label": "Corrected Ilocano sentence",
-  "validation.correction.description":
-    "Write it the way you would actually say it. It sits beside the original sentence, which " +
-    "never changes.",
+  "validation.evaluation.required": "Please choose an evaluation.",
+  "validation.correction.label": "Correct sentence",
+  "validation.correction.hint": "Edit the sentence to continue.",
+  "validation.next": "Next",
+  "validation.progress.label": "Sentence {position} of {total}",
+  "validation.progress.count": "{position} of {total}",
   "validation.submit": "Save and continue",
   "validation.submitting": "Saving…",
   "validation.save.retrying": "Could not save yet. Retrying…",
   "validation.failure.invalid":
     "That answer did not go through, and nothing was saved. Check the highlighted inputs.",
   "validation.failure.notConfigured": "The study is closed at the moment, and nothing was saved.",
-  "validation.failure.persistence":
-    "That answer wouldn't save. Nothing was saved, so nothing is lost. Try again in a " + "moment.",
+  "validation.failure.persistence": "Your answers are kept. Check your connection and try again.",
+  "validation.failure.title": "Could not save.",
   "validation.failure.retry": "Try again",
   "validation.failure.backToEntry": "Back to that sentence",
 
-  "validate.finished.label": "This batch is finished",
-  "validate.finished.body": "Would you like to answer another batch?",
+  "validate.finished.label": "Thank you.",
+  "validate.finished.body": "{total} sentences rated.",
 
   "validate.finished.continue": "Answer another batch",
   "validate.finished.continue.working": "Preparing your sentences…",
-  "validate.finished.finish": "Finish for now",
+  "validate.finished.finish": "Finish",
   "validate.finished.exhausted":
     "There is nothing left for you to answer right now. Everything you already submitted is " +
     "unchanged. Thank you.",

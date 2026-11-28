@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useSyncExternalStore, useTransition } from "react";
 
-import { Button } from "@/components/ui/button";
+import { StageScreen } from "@/components/night/stage-screen";
+import { useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+
 import type { InterfaceLocale } from "@/lib/domain/locale";
 import { translatorFor } from "@/lib/i18n/copy";
 import { clearStoredValidatorId, readStoredValidatorId } from "@/lib/validators/browser-identity";
@@ -49,9 +50,17 @@ import { decideResume } from "@/lib/validators/onboarding-flow";
 export interface LandingActionProps {
   /** The interface language the surrounding route is rendering. Never persisted. */
   readonly locale: InterfaceLocale;
+  /**
+   * Render nothing unless this browser holds an attempt. The welcome screen already starts a
+   * participation through its own "Agree and start" control, so the landing action only appears
+   * for someone who can resume.
+   */
+  readonly onlyWhenResumable?: boolean;
+  /** Shown when this browser holds no attempt; a returning participant sees "Welcome back" instead. */
+  readonly fallback?: ReactNode;
 }
 
-export function LandingAction({ locale }: LandingActionProps) {
+export function LandingAction({ locale, onlyWhenResumable = false, fallback }: LandingActionProps) {
   const t = translatorFor(locale);
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
@@ -114,11 +123,45 @@ export function LandingAction({ locale }: LandingActionProps) {
     });
   }
 
+  if (fallback !== undefined && !holdsAttempt && message === null) return <>{fallback}</>;
+
+  if (fallback !== undefined) {
+    return (
+      <>
+        <StageScreen screen="back" scene="hero" />
+        <div className="sd-main">
+          <div className="sd-hd">
+            <h1>{t("welcome.back.title")}</h1>
+            <p className="sd-sub">{t("welcome.back.body")}</p>
+          </div>
+          <div className="sd-acts">
+            <button
+              type="button"
+              className="sd-cta"
+              onClick={handleClick}
+              disabled={isPending}
+              aria-busy={isPending || undefined}
+            >
+              {isPending ? t("resume.checking") : t("landing.cta.continue")}
+            </button>
+          </div>
+          {message ? (
+            <p className="sd-alert" role="alert">
+              {message}
+            </p>
+          ) : null}
+        </div>
+      </>
+    );
+  }
+
+  if (onlyWhenResumable && !holdsAttempt && message === null) return null;
+
   return (
-    <div className="flex flex-col items-start gap-3">
-      <Button
+    <div className="sd-resume">
+      <button
         type="button"
-        size="lg"
+        className="sd-tgl"
         onClick={handleClick}
         disabled={isPending}
         aria-busy={isPending || undefined}
@@ -128,9 +171,9 @@ export function LandingAction({ locale }: LandingActionProps) {
           : holdsAttempt
             ? t("landing.cta.continue")
             : t("landing.cta.start")}
-      </Button>
+      </button>
       {message ? (
-        <p className="text-small text-ink-muted" role="status">
+        <p className="sd-hint" role="status">
           {message}
         </p>
       ) : null}

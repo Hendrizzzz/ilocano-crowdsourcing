@@ -22,19 +22,30 @@ describe("English public routes ignore former preferences", () => {
     ["not-found", NotFound],
   ] as const)("renders %s without reading a cookie", async (_name, Page) => {
     const html = renderToStaticMarkup(await Page());
-    expect(html).toContain('id="main"');
+    // The root layout owns the single main landmark for every public page.
+    expect(html).not.toContain("<main");
     expect(html).not.toContain("Interface language");
     expect(html).not.toContain('lang="fil"');
   });
-  it("renders the same exact research notice on landing and before screening agreement", async () => {
+  it("shows the welcome screen on landing and screening, with the notice behind the consent link", async () => {
     for (const Page of [HomePage, StartPage]) {
       const html = renderToStaticMarkup(await Page());
-      for (const paragraph of CONSENT_NOTICE) expect(html).toContain(paragraph);
+      expect(html).toContain("Rate 5 Ilocano sentences");
+      expect(html).toContain("Agree and start");
+      expect(html).toContain("I am 18 or older and agree to the ");
+      expect(html).not.toContain('type="checkbox"');
+      expect(html).not.toContain('aria-pressed="true"');
     }
-    const html = renderToStaticMarkup(await StartPage());
-    expect(html.indexOf(CONSENT_NOTICE[0])).toBeLessThan(html.indexOf('name="consentAccepted"'));
-    expect(html).toContain('type="checkbox"');
-    expect(html).not.toContain('checked=""');
+  });
+  it("renders the unchanged versioned notice only inside the consent sheet", () => {
+    const root = process.cwd();
+    const sheet = readFileSync(join(root, "src/components/night/consent-sheet.tsx"), "utf8");
+    expect(sheet).toContain("CONSENT_NOTICE");
+    expect(sheet).toContain("CONSENT_AGREEMENT_LABEL");
+    const form = readFileSync(join(root, "src/app/start/screening-form.tsx"), "utf8");
+    expect(form).toContain("<ConsentSheet");
+    expect(form).toContain("CONSENT_NOTICE_VERSION");
+    expect(CONSENT_NOTICE).toHaveLength(3);
   });
   it("sets document English and removes active locale persistence and switching modules", () => {
     const root = process.cwd();

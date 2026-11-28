@@ -332,7 +332,7 @@ describe("the form refuses an empty submit and never fabricates an answer", () =
 
     // The empty case is refused on the form with the field-attached message,
     // before any transition begins.
-    expect(source).toMatch(/if \(selection === null \|\| !consentAccepted\) return/);
+    expect(source).toMatch(/if \(selection === null\) return/);
     expect(source).toMatch(
       /setError\(selection === null \? t\("screening\.failure\.invalid\.enroll"\) : null\)/,
     );
@@ -376,7 +376,10 @@ describe("a rejected submission reaches the field", () => {
     // Third-round review confirmed `error={undefined}` left the suite green.
     const source = code(FORM_PATH);
 
-    expect(source).toMatch(/error=\{[^}]*\berror\b[^}]*\}/);
+    // The failure text is rendered as an alert, and linked to the control group.
+    expect(source).toMatch(/role="alert"/);
+    expect(source).toMatch(/describedBy=\{alertText \? consentErrorId : undefined\}/);
+    expect(source).toMatch(/\{alertText\}/);
 
     // Forwarding is necessary and NOT sufficient. The forwarded value must actually be
     // POPULATED on the failure path. Round four changed `setError(decision.message)` to

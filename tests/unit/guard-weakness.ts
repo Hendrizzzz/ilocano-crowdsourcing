@@ -92,48 +92,12 @@ export const GUARD_WEAKNESS: Readonly<Record<string, Readonly<Record<string, str
       "any fabricated value outside the ten hand-written cases — including a future sixth level, or `Native` with different casing or whitespace — is untested by construction.",
     "the screening answer cannot be fabricated at the answer control > is what the screening form actually calls, so the cast is gone from the file":
       "a COMMENT naming `toIlocanoProficiency(value)` — this read does NOT go through `code()`, unlike every other source assertion in the sibling file, so prose satisfies it.",
-    "landing route > hands off to screening through one entry action":
-      "the press-time routing the island performs — static markup carries the action, not the destination, so a press that went anywhere would pass; the destinations are pinned behaviourally in `tests/dom/resume-validator.test.tsx`.",
     "landing route > no longer says the study is not open":
       "a reworded equivalent such as “not yet available” — exactly two phrasings are forbidden.",
-    "landing route > has exactly one h1":
-      "a second `h1` rendered only after hydration — `renderToStaticMarkup` sees one server pass, so any client-inserted heading is invisible to this count.",
-    "landing route > offers a single entry action with no second resume card":
-      "a second path rendered only after hydration — static markup cannot see it, so a client-inserted duplicate action would pass; the single-action behaviour is pinned in `tests/dom/resume-validator.test.tsx`.",
-    "landing route > keeps the introduction copy from the shell phase":
-      "legitimate rewording of the introduction — two literal substrings, so a copy improvement fails for a purely cosmetic reason.",
-    "screening route > has exactly one h1 and a distinct page title":
-      "a page title identical to `/ready`'s — despite the test's name, ONLY the `h1` count is asserted. Distinctness is claimed and not tested.",
     "screening route > declares real route metadata rather than a placeholder":
       "a metadata description that is long, non-placeholder, and still wrong — the guard checks shape and length, never agreement with the page body.",
     "screening route > does not promise sentences that /ready says are not switched on yet":
       "a reworded promise such as “you will soon be checking sentences” — three forbidden phrasings, none of them a shape.",
-    "screening route > asks the approved question verbatim":
-      "the question appearing in a comment, a hidden element, or a `title` attribute — `toContain` over raw markup does not distinguish visible text from any other occurrence.",
-    "screening route > shows the approved supporting copy":
-      "the supporting copy appearing in a `title` attribute, a comment, or an element hidden from view — `toContain` over raw markup cannot tell rendered text from any other occurrence, so a participant never sees it and the guard is still green.",
-    "screening route > states the voluntary-participation notice on the same screen as the question":
-      "the notice sitting BELOW the submit control — that ordering is a separate test, so this one passing says nothing about position on its own.",
-    "screening route > states that no identifying information is collected":
-      "the page ALSO asking for a postal address in different words — one specific sentence is required and nothing else is forbidden.",
-    "screening route > does not claim the code exists only in the browser, because it does not":
-      "a third sentence on the same subject contradicting both required ones — one phrase is forbidden and two are required, which is not the same as consistency.",
-    "screening route > places every notice statement ABOVE the first submit control":
-      "a notice inside a later DOM subtree that happens to appear earlier in the serialized string — offsets in markup are not offsets in the accessibility tree.",
-    "screening form neutrality > renders every unselected option with the exact frozen unselected class":
-      "adding an accent token to `answerOptionClasses` itself — the rendered markup is compared to the SAME constant the component uses, so the two change together and this stays green. Comparing a function to itself is the defect this file's own header names.",
-    "screening form neutrality > gives no unselected screening option an accent surface":
-      "a static nudge smuggled in under a `hover:`/`focus-visible:`/`group-` prefixed token — those are stripped before the weight check, so they are never inspected.",
-    "screening form neutrality > raises the resting weight only after selection":
-      "any change in how the two class constants are COMPOSED rather than what they contain — a pure-function comparison that never renders markup.",
-    "screening form neutrality > renders exactly the five approved choices, in the approved order":
-      "a label that also appears in the page's prose before the group — `indexOf` finds the first occurrence anywhere in the document, so ordering can be satisfied by unrelated copy.",
-    "screening form neutrality > adds no hint to any screening option":
-      "a hint worded “Most people choose this” — four literal strings, none of them a shape.",
-    "screening form neutrality > labels the group with the approved question, for assistive technology":
-      "an empty or wrong `aria-labelledby` alongside a correct `aria-label` — only one of the two labelling mechanisms is inspected, and precedence goes to the one not checked.",
-    "screening form neutrality > offers no way to continue without answering":
-      "a second submit path added client-side after hydration — static markup counts one submit control, so a hydrated duplicate would pass; the refusal behaviour is pinned in `tests/dom/screening-form.test.tsx`.",
     "the submit control while a Server Action is in flight > disables and marks the control busy while pending":
       "the control NOT BINDING this value — `submitControlState` is pure, so `submitState.disabled` could have been replaced with a literal `false` and every test here stays green. That was site SF-2, measured unguarded and closed by `tests/dom`.",
     "the submit control while a Server Action is in flight > leaves the control enabled and ready when idle":
@@ -142,16 +106,6 @@ export const GUARD_WEAKNESS: Readonly<Record<string, Readonly<Record<string, str
       "the same — it restates a property of the pure function and observes no control at all.",
     "the submit control while a Server Action is in flight > omits aria-busy entirely when idle, rather than setting it false":
       "the `Button` component dropping the prop — a bare `<div>` is rendered here, so the real control's forwarding of `ariaBusy` is never exercised.",
-    "the answer control in a pending or errored state > disables every option while pending, so the answer cannot change mid-write":
-      "the call site not passing `disabled` at all — `AnswerGroup` is rendered directly with the prop, so the screening form's binding (site SF-1) was invisible here and is now covered in `tests/dom`.",
-    "the answer control in a pending or errored state > keeps the unselected class while disabled, so a disabled option is not restyled":
-      "a restyle applied through the disabled class token — the comparison is again to the same constant the component uses, so widening that constant keeps it green.",
-    "the answer control in a pending or errored state > announces an error assertively, marks the group invalid, and wires the description":
-      'the error being rendered but never re-announced when it CHANGES — `role="alert"` is asserted in one static render, and no live-region update is observed.',
-    "the answer control in a pending or errored state > renders no alert at all when there is no error":
-      "a component that rendered an alert whenever `disabled` was set — the no-error render here passes `disabled` as false only by omission, never as an explicit `disabled={false}`.",
-    "the answer control in a pending or errored state > marks exactly the selected option, and no other":
-      "the selected option being additionally distinguished by a non-class attribute — the guard counts class-string equality and nothing else.",
     "confirmation route > has exactly one h1":
       "a second `h1` rendered only after hydration, or one inside an `aria-hidden` subtree that still counts toward the match.",
     "confirmation route > declares real route metadata rather than a placeholder":
