@@ -13,7 +13,6 @@ import { translatorFor } from "@/lib/i18n/copy";
 import { requestNextEntryAction } from "@/lib/validation/next-entry-actions";
 import { batchRouteHref } from "@/lib/validation/batch-route";
 import { failureMessageFor } from "@/lib/validation/entry-form-flow";
-import type { SubmitValidationResult } from "@/lib/validation/validation-actions-core";
 import { verifyBatchResponsesAction } from "@/lib/validation/verify-batch-actions";
 import {
   createSaveQueue,
@@ -27,6 +26,7 @@ import {
   waitTimerIsCurrent,
   type NextEntryWaitPhase,
 } from "@/lib/validation/entry-advance";
+import { postQueuedSave } from "@/lib/validation/post-queued-save";
 import { postOpsBeacon } from "@/lib/validation/ops-beacon-client";
 import { readStoredValidatorId } from "@/lib/validators/browser-identity";
 import type { ValidationResponseInput } from "@/schemas/validation";
@@ -182,72 +182,6 @@ function emptySnapshot(): SaveQueueSnapshot {
   return { pending: [], unsaved: [], states: {}, activeSaves: 0, queuedSaves: 0, queueWaitMs: {} };
 }
 
-/**
- * Sends one queued payload to the same-origin POST. Never throws: transport faults
- * arrive as `persistence` results, so the queue's contract ("submit must not throw")
- * holds even when the network does not.
- */
-async function postQueuedSave(
-  item: QueuedSave,
-  activeAttemptId: string | null,
-): Promise<SubmitValidationResult> {
-  let response: Response;
-  try {
-    response = await fetch("/api/validation-responses", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        batchId: item.batchId,
-        activeAttemptId,
-        datasetEntryId: item.datasetEntryId,
-        response: item.payload,
-      }),
-    });
-  } catch {
-    return { status: "failed", reason: "persistence" };
-  }
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    return { status: "failed", reason: "persistence" };
-  }
-  if (typeof body !== "object" || body === null) {
-    return { status: "failed", reason: "persistence" };
-  }
-  const status = (body as { status?: unknown }).status;
-  if (status === "recorded") {
-    const responseId = (body as { responseId?: unknown }).responseId;
-    // A recorded verdict without a stored response id is malformed, not confirmed:
-    // the repository layer refuses the same shape, so the transport reports it as a
-    // persistence failure (retryable, parked when permanent) rather than fabricating
-    // an identifier the database never issued.
-    if (typeof responseId !== "string") {
-      return { status: "failed", reason: "persistence" };
-    }
-    return {
-      status: "recorded",
-      responseId,
-      datasetEntryId: item.datasetEntryId,
-    };
-  }
-  if (status === "already_recorded") {
-    return { status: "already_recorded", datasetEntryId: item.datasetEntryId };
-  }
-  const reason = (body as { reason?: unknown }).reason;
-  if (
-    reason === "invalid" ||
-    reason === "unknown_batch" ||
-    reason === "not_in_batch" ||
-    reason === "consent_required" ||
-    reason === "not_configured" ||
-    reason === "persistence"
-  ) {
-    return { status: "failed", reason };
-  }
-  return { status: "failed", reason: "persistence" };
-}
-
 export function ValidationSessionRunner({ locale, initial }: ValidationSessionRunnerProps) {
   const [activeAttemptId] = useState(readStoredValidatorId);
   const t = translatorFor(locale);
@@ -285,6 +219,8 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
 
   /** True once a prefetch for the entry on screen failed outright, so the fallback may run. */
   const [prefetchFailed, setPrefetchFailed] = useState(false);
+  /** Bumped by Retry so the prefetch for the same position is requested again. */
+  const [prefetchAttempt, setPrefetchAttempt] = useState(0);
 
   /**
    * Grace and failure timers for one wait. Keyed on the wait id and cleaned up with it, so an
@@ -390,7 +326,7 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
     // `locale` is deliberately not a dependency: an unrelated render must not prefetch another
     // entry. (No disable directive: the effect body references no locale value, so there is
     // nothing for exhaustive-deps to ask for.)
-  }, [initial.batchId, view.position, phase, activeAttemptId]);
+  }, [initial.batchId, view.position, phase, activeAttemptId, prefetchAttempt]);
 
   /**
    * While anything is unconfirmed, leaving loses work. The warning is removed the moment the
@@ -550,12 +486,18 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
     // eslint-disable-next-line react-hooks/exhaustive-deps -- advanceTo and flushThenNavigate read the prefetch and view as they are at that moment; subscribing to them would re-fire the reveal on every unrelated render.
   }, [phase, wait, prefetchAtEnd, prefetched, prefetchFailed, view.position]);
 
-  /** Retry after the failure card: run the fallback (drain, then navigate) under a fresh wait. */
+  /**
+   * Retry after the failure card: ask for the next entry again under a fresh wait. If it arrives the
+   * effect above reveals it; if it fails outright the flushed-navigation fallback runs (drain, then
+   * navigate), exactly as for a first failure.
+   */
   function retryWait(): void {
     waitIdRef.current += 1;
     const id = waitIdRef.current;
+    setPrefetchFailed(false);
+    setPrefetched(null);
     setWait({ id, phase: "grace" });
-    void flushThenNavigate();
+    setPrefetchAttempt((n) => n + 1);
   }
 
   function handleValidSubmit(payload: ValidationResponseInput): void {

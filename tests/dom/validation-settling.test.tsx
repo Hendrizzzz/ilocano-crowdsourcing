@@ -286,7 +286,8 @@ describe("T-2 — an unresolved prefetch waits for the grace, then shows the ske
 describe("T-3 — a genuine wait never leaves a standing skeleton", () => {
   it("replaces the skeleton with the failure card and Retry after the failure bound", async () => {
     const prefetch = deferred<RequestNextEntryResult>();
-    h.prefetchScript.set(1, [() => prefetch.promise]);
+    // The first request never answers; the one Retry sends is answered.
+    h.prefetchScript.set(1, [() => prefetch.promise, async () => readyFor(1, E2)]);
     h.saveScript.push(async () => recordedFor("OD_0001"));
     mountRunner();
     await view.settle();
@@ -305,7 +306,29 @@ describe("T-3 — a genuine wait never leaves a standing skeleton", () => {
     const retry = view.all("button").find((b) => b.textContent === "Try again")!;
     expect(retry).toBeTruthy();
     await view.pressAndSettle(retry);
-    expect(h.pushes.length).toBe(1);
+    // Retry really asks again, and the entry that then arrives is revealed: no standing card.
+    expect(
+      h.prefetchCalls.filter((call) => (call as { position: number }).position === 1),
+    ).toHaveLength(2);
+    expect(view.all('[role="alert"]')).toHaveLength(0);
+    expect(skeletonVisible()).toBe(false);
+    expect(instructionVisible("OD_0002")).toBe(true);
+  });
+
+  it("goes round again when the retried request also never answers", async () => {
+    h.prefetchScript.set(1, [() => new Promise(() => {}), () => new Promise(() => {})]);
+    h.saveScript.push(async () => recordedFor("OD_0001"));
+    mountRunner();
+    await view.settle();
+    await answerFully();
+    await submitCurrent();
+    await advanceTransition(NEXT_ENTRY_FAILURE_MS);
+    await view.pressAndSettle(view.all("button").find((b) => b.textContent === "Try again")!);
+    expect(view.all('[role="alert"]')).toHaveLength(0);
+    await advanceTransition(NEXT_ENTRY_GRACE_MS);
+    expect(skeletonVisible()).toBe(true);
+    await advanceTransition(NEXT_ENTRY_FAILURE_MS);
+    expect(view.one('[role="alert"]').textContent).toContain("Could not save.");
   });
 });
 
