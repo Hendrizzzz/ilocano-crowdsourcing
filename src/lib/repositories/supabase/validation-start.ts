@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { sceneForDestination } from "@/lib/presentation/place-photo";
 import { allocatedEntrySchema, batchIdSchema } from "@/schemas/batch";
 import type { ValidationStartRepository } from "../validation-start-repository";
 import type { AllocateBatchInput } from "../batches-repository";
@@ -8,7 +9,11 @@ import { awaitQuery, persistenceFailure, parseDomainValue } from "./rows";
 
 const presentation = {
   batchId: batchIdSchema,
-  entry: allocatedEntrySchema,
+  // The database function returns the six renderable fields; the backdrop key is derived here.
+  entry: allocatedEntrySchema.transform((entry) => ({
+    ...entry,
+    scene: sceneForDestination(entry.destination),
+  })),
   position: z.number().int().min(1),
   total: z.number().int().min(1).max(50),
   completedCount: z.number().int().min(0),

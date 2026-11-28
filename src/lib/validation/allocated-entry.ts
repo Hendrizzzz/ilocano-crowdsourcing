@@ -1,8 +1,9 @@
+import { sceneForDestination } from "@/lib/presentation/place-photo";
 import { allocatedEntrySchema, type AllocatedEntry } from "@/schemas/batch";
 import type { DatasetEntry } from "@/schemas/dataset";
 
 /**
- * The six fields a validation screen may render, and no more.
+ * The six fields a validation screen may render, plus the derived backdrop `scene` key, and no more.
  *
  * Built through `allocatedEntrySchema` rather than by writing the object out, so the closed set is
  * enforced by the schema that already documents WHY each other field is excluded — `sourcePayload`
@@ -25,6 +26,7 @@ export function projectAllocatedEntry(entry: DatasetEntry): AllocatedEntry | nul
     origin: entry.origin,
     destination: entry.destination,
     transitMode: entry.transitMode,
+    scene: sceneForDestination(entry.destination),
   });
   return projected.success ? projected.data : null;
 }

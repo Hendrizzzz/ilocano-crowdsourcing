@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { PLACE_SCENES } from "@/lib/presentation/place-photo";
+
 import {
   datasetCategorySchema,
   datasetEntryIdSchema,
@@ -254,6 +256,13 @@ export const allocatedEntrySchema = z.strictObject({
   origin: optionalTextSchema,
   destination: optionalTextSchema,
   transitMode: transitModeValueInputSchema,
+  /**
+   * The backdrop photograph key for this entry's destination, derived on the server by
+   * `sceneForDestination`. Presentation only and a closed set, so the browser learns one short key
+   * and nothing else about where the sentence points. Optional because the atomic-start database
+   * function does not produce it; the repository adds it after parsing.
+   */
+  scene: z.enum(PLACE_SCENES).optional(),
 });
 
 export type AllocatedEntry = z.infer<typeof allocatedEntrySchema>;

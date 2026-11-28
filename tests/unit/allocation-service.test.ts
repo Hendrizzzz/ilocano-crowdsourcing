@@ -456,7 +456,7 @@ describe("what the requesting validator is shown", () => {
     if (outcome.status !== "allocated")
       throw new Error(`expected allocated, got ${outcome.status}`);
     expect(Object.keys(outcome.entries[0] ?? {}).sort()).toEqual(
-      ["category", "destination", "id", "instruction", "origin", "transitMode"].sort(),
+      ["category", "destination", "id", "instruction", "origin", "scene", "transitMode"].sort(),
     );
   });
 

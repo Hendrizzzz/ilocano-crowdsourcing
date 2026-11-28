@@ -292,7 +292,7 @@ describe("opening a session for a batch that exists", () => {
     ]);
   });
 
-  it("projects the stored entry to the SIX fields a validation screen may render", async () => {
+  it("projects the stored entry to the six renderable fields plus the derived scene key", async () => {
     const { openValidationSession } = await loadService();
     const deps = createRecording();
 
@@ -308,6 +308,7 @@ describe("opening a session for a batch that exists", () => {
       "id",
       "instruction",
       "origin",
+      "scene",
       "transitMode",
     ]);
     expect(allocatedEntrySchema.safeParse(entry).success).toBe(true);
