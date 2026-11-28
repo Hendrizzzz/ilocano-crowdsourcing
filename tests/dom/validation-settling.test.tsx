@@ -70,6 +70,8 @@ const h = vi.hoisted(() => ({
   saves: [] as unknown[],
   prefetchScript: new Map<number, Array<() => Promise<RequestNextEntryResult>>>(),
   prefetchCalls: [] as unknown[],
+  /** Behave like a real Server Action: the call runs inside an async React transition. */
+  actionAsTransition: false,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -90,7 +92,16 @@ vi.mock("@/lib/validation/next-entry-actions", () => ({
     const script = h.prefetchScript.get(position);
     const next = script?.shift();
     if (next === undefined) throw new Error(`prefetch for position ${position} with no answer`);
-    return next();
+    const pending = next();
+    if (h.actionAsTransition) {
+      // A Next Server Action dispatches through an async transition that stays open until the
+      // response arrives, and later transitions entangle with it. Reproduce that.
+      const { startTransition } = await import("react");
+      startTransition(async () => {
+        await pending.catch(() => {});
+      });
+    }
+    return pending;
   }),
 }));
 
@@ -171,6 +182,7 @@ beforeEach(() => {
   h.saves.length = 0;
   h.saveScript.length = 0;
   h.prefetchCalls.length = 0;
+  h.actionAsTransition = false;
   h.prefetchScript.clear();
   // URL-routed on purpose: the retry-exhaustion beacon POSTs to `/api/ops-beacon`, and a
   // stub that consumed a scripted save answer for EVERY fetch would let the diagnostic
@@ -329,6 +341,34 @@ describe("T-3 — a genuine wait never leaves a standing skeleton", () => {
     expect(skeletonVisible()).toBe(true);
     await advanceTransition(NEXT_ENTRY_FAILURE_MS);
     expect(view.one('[role="alert"]').textContent).toContain("Could not save.");
+  });
+});
+
+describe("T-3b — a prefetch still pending since mount (async action transition open)", () => {
+  it("still shows the skeleton at the grace, the failure card at the bound, and Retry recovers", async () => {
+    h.actionAsTransition = true;
+    // The first prefetch is withheld; it is released at the end so the open transition cannot
+    // leak into other tests.
+    const withheld = deferred<RequestNextEntryResult>();
+    h.prefetchScript.set(1, [() => withheld.promise, async () => readyFor(1, E2)]);
+    h.saveScript.push(async () => recordedFor("OD_0001"));
+    mountRunner();
+    await view.settle(); // the prefetch was issued at mount and is still pending
+
+    await answerFully();
+    await submitCurrent();
+    expect(h.saves).toHaveLength(1); // the save starts at Next regardless
+
+    await advanceTransition(NEXT_ENTRY_GRACE_MS);
+    expect(skeletonVisible()).toBe(true);
+
+    await advanceTransition(NEXT_ENTRY_FAILURE_MS - NEXT_ENTRY_GRACE_MS);
+    expect(skeletonVisible()).toBe(false);
+    expect(view.one('[role="alert"]').textContent).toContain("Could not save.");
+
+    await view.pressAndSettle(view.all("button").find((b) => b.textContent === "Try again")!);
+    expect(instructionVisible("OD_0002")).toBe(true);
+    await view.settle(() => withheld.resolve({ status: "finished" }));
   });
 });
 

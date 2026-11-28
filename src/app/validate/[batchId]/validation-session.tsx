@@ -454,9 +454,11 @@ export function ValidationSessionRunner({ locale, initial }: ValidationSessionRu
     }
     waitIdRef.current += 1;
     const id = waitIdRef.current;
-    startTransition(() => {
-      setWait({ id, phase: "grace" });
-    });
+    // URGENT state, deliberately not in a transition: the prefetch Server Action issued at mount
+    // keeps an async transition open until its response arrives, and a transition update made
+    // meanwhile is entangled with it and held back (so after a hard reload with a slow prefetch
+    // nothing would show). The grace, skeleton and failure phases must not depend on it.
+    setWait({ id, phase: "grace" });
   }
 
   /**
