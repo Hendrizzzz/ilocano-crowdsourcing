@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { Backdrop } from "@/components/night/backdrop";
+import { TierProbe } from "@/components/night/tier-probe";
 import {
   defaultSceneFor,
   rootClassFor,
@@ -39,6 +40,7 @@ export function NightRoot({ skipLabel, children }: NightRootProps) {
 
   return (
     <div className={rootClassFor(screen)} data-screen={screen}>
+      <TierProbe />
       <a href="#main" className="sd-skip">
         {skipLabel}
       </a>

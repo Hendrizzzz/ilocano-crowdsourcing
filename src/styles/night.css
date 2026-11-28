@@ -106,7 +106,6 @@ body::-webkit-scrollbar,
 }
 .sd-bgl.on .sd-pi {
   animation: kb 34s ease-in-out infinite alternate;
-  will-change: transform;
 }
 .sd-scr {
   position: absolute;
@@ -135,7 +134,8 @@ body::-webkit-scrollbar,
   position: absolute;
   inset: 0;
   opacity: 0.14;
-  mix-blend-mode: overlay;
+  background-image: url("/grain.png");
+  background-size: 128px 128px;
   pointer-events: none;
 }
 
@@ -237,7 +237,7 @@ fieldset {
   padding: 0 18px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--color-line);
-  background: var(--color-glass);
+  background: var(--color-surface);
   color: var(--color-ink);
   font-size: 15px;
   font-weight: 600;
@@ -246,7 +246,6 @@ fieldset {
     background 0.25s var(--ease-soft),
     border-color 0.25s var(--ease-soft),
     transform 0.15s;
-  backdrop-filter: blur(18px) saturate(1.2);
 }
 .sd-chip:active {
   transform: scale(0.97);
@@ -388,14 +387,13 @@ fieldset {
   min-height: 56px;
   border-radius: var(--radius-control);
   border: 1px solid var(--color-line);
-  background: var(--color-glass);
+  background: var(--color-surface);
   color: var(--color-ink);
   font-size: 17px;
   font-weight: 700;
   cursor: pointer;
   padding: 0 28px;
   width: 100%;
-  backdrop-filter: blur(18px);
 }
 .sd-ghost:hover {
   border-color: var(--color-ring);
@@ -506,7 +504,7 @@ fieldset {
   padding: 0 16px 0 10px;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-control);
-  background: var(--color-glass);
+  background: var(--color-surface);
   color: var(--color-ink);
   font-size: 17px;
   font-weight: 600;
@@ -517,7 +515,6 @@ fieldset {
     background 0.25s var(--ease-soft),
     border-color 0.25s var(--ease-soft),
     transform 0.15s;
-  backdrop-filter: blur(20px) saturate(1.2);
 }
 .sd-opt:active {
   transform: scale(0.99);
@@ -593,7 +590,6 @@ fieldset {
   font-size: 18px;
   line-height: 1.4;
   padding: 14px 16px;
-  backdrop-filter: blur(18px);
 }
 .sd-in {
   width: 100%;
@@ -605,7 +601,6 @@ fieldset {
   font-family: inherit;
   font-size: 16px;
   padding: 0 16px;
-  backdrop-filter: blur(18px);
 }
 .sd-ta,
 .sd-in {
@@ -823,8 +818,7 @@ fieldset {
   border: 1px solid var(--color-line);
   border-radius: var(--radius-list);
   overflow: hidden;
-  background: var(--color-glass);
-  backdrop-filter: blur(20px) saturate(1.2);
+  background: var(--color-surface);
 }
 .sd-chip {
   border: 0;
@@ -1023,11 +1017,10 @@ fieldset {
   .sd-chip {
     border: 1px solid var(--color-line);
     border-radius: var(--radius-pill);
-    background: var(--color-glass);
+    background: var(--color-surface);
     min-height: 46px;
     font-size: 15px;
     font-weight: 600;
-    backdrop-filter: blur(18px) saturate(1.2);
   }
   .sd-chip.on {
     background: var(--color-accent);
@@ -1322,5 +1315,49 @@ fieldset {
   }
   .sd-hd .sd-sub.st {
     font-size: 20px;
+  }
+}
+
+/* will-change only while the cross-fade is actually running. */
+.sd-bgs.fading .sd-bgl {
+  will-change: opacity;
+}
+
+/* Lite tier (set from the tier probe) and reduced transparency: solid panels, no blur, no drift,
+   no cross-fade, no grain. Same flow and timings otherwise. */
+html[data-lite] .sd-main,
+html[data-lite] .sd-scrim {
+  backdrop-filter: none;
+}
+html[data-lite] .s-welcome .sd-main,
+html[data-lite] .s-done .sd-main,
+html[data-lite] .s-error .sd-main {
+  background: var(--color-panel-solid);
+}
+html[data-lite] .sd-scrim {
+  background: var(--color-scrim-solid);
+}
+html[data-lite] .sd-bgl.on .sd-pi {
+  animation: none;
+}
+html[data-lite] .sd-bgl,
+html[data-lite] .sd-scr {
+  transition: none;
+}
+html[data-lite] .sd-grain {
+  display: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .sd-main,
+  .sd-scrim {
+    backdrop-filter: none;
+  }
+  .s-welcome .sd-main,
+  .s-done .sd-main,
+  .s-error .sd-main {
+    background: var(--color-panel-solid);
+  }
+  .sd-scrim {
+    background: var(--color-scrim-solid);
   }
 }

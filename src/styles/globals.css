@@ -53,6 +53,9 @@
 
   /* -- Glass surfaces ----------------------------------------------------- */
   --color-glass: rgba(8, 11, 16, 0.62);
+  --color-surface: rgba(8, 11, 16, 0.72);
+  --color-panel-solid: rgba(10, 13, 18, 0.9);
+  --color-scrim-solid: rgba(4, 7, 13, 0.85);
   --color-glass-panel: rgba(10, 13, 18, 0.52);
   --color-scrim: rgba(4, 7, 13, 0.6);
   --color-foot: rgba(7, 9, 13, 0.92);

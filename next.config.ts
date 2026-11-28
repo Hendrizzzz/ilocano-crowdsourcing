@@ -1,6 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  images: {
+    // 75 for the normal tier, 40 for the lite tier's smaller backdrop photographs. Next only
+    // serves the qualities listed here.
+    qualities: [40, 75],
+  },
+
   experimental: {
     /**
      * Required by `forbidden()`, the function the researcher-area guard uses to refuse a request.

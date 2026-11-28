@@ -5,13 +5,20 @@ import { useEffect, useState } from "react";
 import { preload } from "react-dom";
 
 import type { BackdropScene } from "@/lib/presentation/place-photo";
+import { prefersInstantSwap, useTier, type TierDecision } from "@/lib/presentation/tier";
 
 /**
  * The full-bleed photograph behind every public screen.
  *
  * Only the CURRENT scene is mounted (plus the previous one while it fades out), and only the NEXT
- * scene is preloaded; the other photographs are never requested. Scenes that share a file share a
- * layer, so moving between them does not re-fade the same picture.
+ * scene is preloaded, and only after the current one has decoded and the browser is idle. The other
+ * photographs are never requested. Scenes that share a file share a layer, so moving between them
+ * does not re-fade the same picture.
+ *
+ * Nothing photographic is in the server HTML: the layers mount after the tier probe, so a person on
+ * Data-Saver or a 2g-class connection never downloads one. In the lite tier scenes swap instantly
+ * from smaller, lower-quality variants with no preloading; with Data-Saver, 2g or slow-2g there is no
+ * photograph at all, only the solid dark surface.
  */
 
 const FILE_FOR_SCENE: Readonly<Record<BackdropScene, string>> = {
@@ -29,21 +36,61 @@ const FILE_FOR_SCENE: Readonly<Record<BackdropScene, string>> = {
 const POSITION_FOR_FILE: Readonly<Record<string, string>> = { "hero-ridges": "60% 50%" };
 
 const FADE_MS = 1500;
+/** Lite tier: one small width pair and a lower quality. */
+const LITE_WIDTH = 640;
+const LITE_HEIGHT = 480;
+const LITE_QUALITY = 40;
+const NORMAL_QUALITY = 75;
 
 export function fileForScene(scene: BackdropScene): string {
   return FILE_FOR_SCENE[scene];
 }
 
-function photoProps(file: string, eager: boolean) {
-  return getImageProps({
+function photoProps(file: string, eager: boolean, lite: boolean) {
+  const common = {
     src: `/photos/${file}.webp`,
     alt: "",
-    fill: true,
-    sizes: "100vw",
-    quality: 75,
-    loading: eager ? "eager" : "lazy",
-    fetchPriority: eager ? "high" : "auto",
-  }).props;
+    loading: eager ? ("eager" as const) : ("lazy" as const),
+    fetchPriority: eager ? ("high" as const) : ("auto" as const),
+  };
+  if (lite) {
+    // A fixed small width yields a 1x/2x pair instead of the full width ladder, at lower quality.
+    return getImageProps({
+      ...common,
+      width: LITE_WIDTH,
+      height: LITE_HEIGHT,
+      quality: LITE_QUALITY,
+    }).props;
+  }
+  return getImageProps({ ...common, fill: true, sizes: "100vw", quality: NORMAL_QUALITY }).props;
+}
+
+/** Decodes a photograph off the main thread before it is shown, so a swap never janks. */
+function decodePhoto(file: string, lite: boolean): Promise<void> {
+  const props = photoProps(file, true, lite);
+  const image = new Image();
+  image.decoding = "async";
+  if (props.sizes) image.sizes = props.sizes;
+  if (props.srcSet) image.srcset = props.srcSet;
+  image.src = props.src;
+  // `decode` is missing in some embedded webviews; the photo then simply decodes on first paint.
+  return typeof image.decode === "function"
+    ? image.decode().catch(() => undefined)
+    : Promise.resolve();
+}
+
+/** Runs `work` when the browser is idle, with a timer fallback where there is no idle callback. */
+export function whenIdle(work: () => void): () => void {
+  const win = window as Window & {
+    requestIdleCallback?: (cb: () => void, options?: { timeout: number }) => number;
+    cancelIdleCallback?: (handle: number) => void;
+  };
+  if (typeof win.requestIdleCallback === "function") {
+    const handle = win.requestIdleCallback(work, { timeout: 2000 });
+    return () => win.cancelIdleCallback?.(handle);
+  }
+  const timer = setTimeout(work, 300);
+  return () => clearTimeout(timer);
 }
 
 interface Layer {
@@ -53,53 +100,83 @@ interface Layer {
 
 export interface BackdropProps {
   readonly scene: BackdropScene;
-  /** The scene expected after this one, preloaded so the cross-fade never waits on the network. */
+  /** The scene expected after this one, preloaded once the current one is decoded and idle. */
   readonly nextScene?: BackdropScene | null;
 }
 
 export function Backdrop({ scene, nextScene = null }: BackdropProps) {
+  const tier = useTier();
   const file = fileForScene(scene);
-  const [layers, setLayers] = useState<readonly Layer[]>([{ file, on: true }]);
+  const nextFile = nextScene === null ? null : fileForScene(nextScene);
+  const [layers, setLayers] = useState<readonly Layer[]>([]);
+  const [fading, setFading] = useState(false);
 
-  // Reveal a new scene: mount it hidden, switch it on after a frame so the opacity transition
-  // runs, then drop the layers that have faded out.
+  const showPhotos = tier !== null && tier.photos;
+  const lite = tier?.lite === true;
+
+  // Reveal a scene. Normal tier: decode it, mount it hidden, switch it on after a frame so the
+  // opacity transition runs, then drop the layers that have faded out. Lite tier and reduced
+  // motion: swap instantly.
   useEffect(() => {
+    if (!showPhotos || tier === null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the photographs are removed when the tier says there are none.
+      setLayers([]);
+      return;
+    }
+    let cancelled = false;
     let frame = 0;
     let removal: ReturnType<typeof setTimeout> | undefined;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing the layer stack with the scene prop is the purpose of this effect; the guard keeps it from cascading.
-    setLayers((prev) =>
-      prev.some((layer) => layer.file === file) ? prev : [...prev, { file, on: false }],
-    );
-    frame = requestAnimationFrame(() => {
+    const instant = prefersInstantSwap(tier as TierDecision, {
+      matchMedia: (query) => window.matchMedia(query),
+    });
+
+    if (instant) {
+      setLayers([{ file, on: true }]);
+      return;
+    }
+
+    void decodePhoto(file, false).then(() => {
+      if (cancelled) return;
+      setLayers((prev) =>
+        prev.some((layer) => layer.file === file) ? prev : [...prev, { file, on: false }],
+      );
       frame = requestAnimationFrame(() => {
-        setLayers((prev) => prev.map((layer) => ({ ...layer, on: layer.file === file })));
-        removal = setTimeout(() => {
-          setLayers((prev) => prev.filter((layer) => layer.file === file));
-        }, FADE_MS);
+        frame = requestAnimationFrame(() => {
+          setFading(true);
+          setLayers((prev) => prev.map((layer) => ({ ...layer, on: layer.file === file })));
+          removal = setTimeout(() => {
+            setLayers((prev) => prev.filter((layer) => layer.file === file));
+            setFading(false);
+          }, FADE_MS);
+        });
       });
     });
     return () => {
+      cancelled = true;
       cancelAnimationFrame(frame);
       if (removal !== undefined) clearTimeout(removal);
     };
-  }, [file]);
+  }, [file, showPhotos, tier]);
 
-  const nextFile = nextScene === null ? null : fileForScene(nextScene);
+  // Preload the NEXT scene only: normal tier, after the current photograph has decoded, when idle.
+  const currentLayerReady = layers.some((layer) => layer.file === file && layer.on);
   useEffect(() => {
-    if (nextFile === null || nextFile === file) return;
-    const props = photoProps(nextFile, false);
-    preload(props.src, {
-      as: "image",
-      imageSrcSet: props.srcSet,
-      imageSizes: "100vw",
-      fetchPriority: "low",
+    if (!showPhotos || lite || nextFile === null || nextFile === file || !currentLayerReady) return;
+    return whenIdle(() => {
+      const props = photoProps(nextFile, false, false);
+      preload(props.src, {
+        as: "image",
+        imageSrcSet: props.srcSet,
+        imageSizes: "100vw",
+        fetchPriority: "low",
+      });
     });
-  }, [nextFile, file]);
+  }, [nextFile, file, showPhotos, lite, currentLayerReady]);
 
   return (
-    <div className="sd-bgs" aria-hidden="true">
+    <div className={fading ? "sd-bgs fading" : "sd-bgs"} aria-hidden="true">
       {layers.map((layer) => {
-        const props = photoProps(layer.file, layer.file === file);
+        const props = photoProps(layer.file, layer.file === file, lite);
         return (
           <div key={layer.file} className={layer.on ? "sd-bgl on" : "sd-bgl"}>
             <div className="sd-pi">
@@ -107,7 +184,12 @@ export function Backdrop({ scene, nextScene = null }: BackdropProps) {
               <img
                 {...props}
                 alt=""
+                decoding="async"
                 style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
                   ...props.style,
                   objectFit: "cover",
                   objectPosition: POSITION_FOR_FILE[layer.file],
@@ -119,18 +201,8 @@ export function Backdrop({ scene, nextScene = null }: BackdropProps) {
       })}
       <div className="sd-scr" />
       <div className="sd-vig" />
-      <svg className="sd-grain" width="100%" height="100%" aria-hidden="true">
-        <filter id="sd-grain-filter">
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency=".85"
-            numOctaves="2"
-            stitchTiles="stitch"
-          />
-          <feColorMatrix type="saturate" values="0" />
-        </filter>
-        <rect width="100%" height="100%" filter="url(#sd-grain-filter)" />
-      </svg>
+      {/* A pre-rendered noise tile, not a filter: cheap on every device, and absent in the lite tier. */}
+      {tier !== null && !lite ? <div className="sd-grain" /> : null}
     </div>
   );
 }
