@@ -37,8 +37,9 @@ const POSITION_FOR_FILE: Readonly<Record<string, string>> = { "hero-ridges": "60
 
 const FADE_MS = 1500;
 /** Lite tier: one small width pair and a lower quality. */
-const LITE_WIDTH = 640;
-const LITE_HEIGHT = 480;
+// 320 px asks for 1x/2x = 320/640, which Next snaps to its 384 and 640 widths: nothing above 640 px.
+const LITE_WIDTH = 320;
+const LITE_HEIGHT = 240;
 const LITE_QUALITY = 40;
 const NORMAL_QUALITY = 75;
 

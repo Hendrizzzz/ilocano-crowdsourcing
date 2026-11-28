@@ -97,10 +97,14 @@ describe("the backdrop image policy", () => {
     await settleFrames();
 
     const img = view.one<HTMLImageElement>("img");
-    expect(img.getAttribute("width")).toBe("640");
+    expect(img.getAttribute("width")).toBe("320");
     // (The quality value is applied by the Next image optimizer, which this harness does not run;
     // the allowed values are pinned in next.config.ts and checked against a real build.)
-    expect(img.getAttribute("srcset") ?? "").not.toContain("3840");
+    const widths = [...(img.getAttribute("srcset") ?? "").matchAll(/[?&]w=(\d+)/g)].map((m) =>
+      Number(m[1]),
+    );
+    expect(widths.length).toBeGreaterThan(0);
+    expect(Math.max(...widths)).toBeLessThanOrEqual(640);
     expect(view.one(".sd-bgl").className).toContain("on");
     expect(view.all(".sd-grain")).toHaveLength(0);
     await act(async () => {
