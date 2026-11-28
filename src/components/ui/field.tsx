@@ -56,10 +56,10 @@ export function Field({
 
   return (
     <div className={cn("w-full", className)}>
-      <label htmlFor={controlId} className="font-display text-ink text-sm font-bold tracking-tight">
+      <label htmlFor={controlId} className="text-ink text-sm font-bold tracking-tight">
         {label}
         {required ? (
-          <span className="text-accent ml-1" aria-hidden="true">
+          <span className="text-link-soft ml-1" aria-hidden="true">
             *
           </span>
         ) : null}
@@ -97,16 +97,16 @@ export function Field({
 /**
  * Shared control chrome for text inputs, textareas, and selects.
  *
- * Token-only: 2px ink border, 10px radius, raised paper surface, hard offset shadow that
- * flattens on focus so the control reads as "pressed in" rather than "floating above".
+ * Token-only: a one-pixel line border, the field radius, the translucent field fill, and a soft
+ * ring on focus. Text is 16px or larger so mobile browsers do not zoom on focus.
  */
 export function controlClasses({ invalid = false }: { invalid?: boolean } = {}): string {
   return cn(
-    "w-full rounded-control border-2 bg-paper-raised px-4 py-3 text-body text-ink",
-    "shadow-brutal-xs transition-shadow duration-[--duration-fast] ease-[--ease-brutal]",
+    "w-full rounded-field border border-line bg-field px-4 py-3 text-body text-ink",
+    "transition-[box-shadow,border-color] duration-[--duration-fast] ease-[--ease-soft]",
     "placeholder:text-ink-faint",
-    "focus:shadow-none focus:outline-[3px] focus:outline-focus focus:outline-offset-2",
-    "disabled:cursor-not-allowed disabled:bg-paper-sunken disabled:text-ink-faint",
+    "focus:border-ink-a85 focus:shadow-field-glow focus:outline-none",
+    "disabled:cursor-not-allowed disabled:opacity-60",
     invalid && "border-status-alert",
   );
 }

@@ -40,7 +40,7 @@ function Figure({
   return (
     <div
       className={
-        "border-ink bg-paper-sunken rounded-card border-2 p-4" +
+        "border-line bg-paper-sunken rounded-card border-2 p-4" +
         (wide === true ? " col-span-2 sm:col-span-3" : "")
       }
     >

@@ -5,12 +5,9 @@ import { cn } from "@/lib/styles/cn";
 /**
  * Content surface: the primary compartment in every layout.
  *
- * Bold 2px ink border plus a hard zero-blur offset shadow. The card is the structural unit that
- * separates information zones — the brutalist layer's "visible compartmentalisation" — softened by
- * a 12px radius and the raised paper surface so it does not read as harsh.
- *
- * `inset` swaps the raised surface for the sunken one and drops the shadow, for content that is
- * already nested inside a card and would otherwise stack three heavy borders.
+ * A flat panel with a one-pixel line border and a 20px radius, used by the researcher area and
+ * the system pages. `inset` swaps the raised surface for the sunken one, for content already
+ * nested inside a card.
  */
 
 export type CardTone = "raised" | "inset" | "accent";
@@ -24,9 +21,9 @@ export interface CardClassesOptions {
 }
 
 const TONES: Record<CardTone, string> = {
-  raised: "bg-paper-raised shadow-brutal-md",
-  inset: "bg-paper-sunken shadow-none",
-  accent: "bg-accent-tint shadow-brutal-sm",
+  raised: "bg-paper-raised",
+  inset: "bg-paper-sunken",
+  accent: "bg-accent-wash",
 };
 
 const PADDINGS: Record<CardPadding, string> = {
@@ -41,7 +38,7 @@ export function cardClasses({
   padding = "md",
   className,
 }: CardClassesOptions = {}): string {
-  return cn("rounded-card border-2 border-ink", TONES[tone], PADDINGS[padding], className);
+  return cn("rounded-card border border-line", TONES[tone], PADDINGS[padding], className);
 }
 
 export interface CardProps extends HTMLAttributes<HTMLElement> {
@@ -71,7 +68,7 @@ export function CardHeader({ className, children, ...rest }: HTMLAttributes<HTML
     <div
       {...rest}
       className={cn(
-        "border-ink flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b-2 pb-3",
+        "border-line flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b pb-3",
         className,
       )}
     >

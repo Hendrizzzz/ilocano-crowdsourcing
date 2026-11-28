@@ -1,13 +1,11 @@
 import { cn } from "@/lib/styles/cn";
 
 /**
- * Small-caps monospace metadata label.
- *
- * This is the brutalist layer's "micro-typography": uppercase, wide tracking, monospaced, used for
- * entry IDs, counts, provenance, and status text. It is deliberately never used for prose.
+ * Small uppercase metadata label, used for entry IDs, counts, provenance, and status text. It is
+ * deliberately never used for prose.
  *
  * `tone` maps to genuine application semantics (saved / error / attention) and never to a
- * validation answer — see `answer-option.tsx` for the neutrality rule.
+ * validation answer.
  */
 
 export type BadgeTone = "neutral" | "accent" | "ok" | "alert" | "info";
@@ -18,8 +16,8 @@ export interface BadgeClassesOptions {
 }
 
 const TONES: Record<BadgeTone, string> = {
-  neutral: "bg-paper-sunken text-ink border-ink",
-  accent: "bg-accent text-paper border-accent-press",
+  neutral: "bg-paper-sunken text-ink border-line",
+  accent: "bg-accent text-on-accent border-accent",
   ok: "bg-status-ok-tint text-status-ok border-status-ok",
   alert: "bg-status-alert-tint text-status-alert border-status-alert",
   info: "bg-status-info-tint text-status-info border-status-info",
@@ -27,7 +25,7 @@ const TONES: Record<BadgeTone, string> = {
 
 export function badgeClasses({ tone = "neutral", className }: BadgeClassesOptions = {}): string {
   return cn(
-    "label-meta inline-flex items-center gap-1.5 rounded-pill border-2 px-2.5 py-1 whitespace-nowrap",
+    "label-meta inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 whitespace-nowrap",
     TONES[tone],
     className,
   );

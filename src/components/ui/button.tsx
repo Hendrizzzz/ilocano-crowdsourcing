@@ -3,15 +3,13 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { cn } from "@/lib/styles/cn";
 
 /**
- * Soft neo-brutalist button.
+ * Night button.
  *
- * Every visual property resolves to a design-system token: a 2px ink border, a hard zero-blur
- * offset shadow that collapses on press, and a slightly softened 10px radius. There are no raw
- * values here, and the refinement layer's pill/`backdrop-blur` treatment is deliberately absent
- * — a solid tactile control reads better on a phone and never costs a blur pass.
+ * Every visual property resolves to a design-system token: an 18px radius, the single accent for
+ * the primary action, glass for the secondary one. There are no raw values here.
  *
  * Accessibility notes:
- * - `focus-visible` gets a 3px ink ring, so the state is never signalled by colour alone.
+ * - `focus-visible` gets the global light ring, so the state is never signalled by colour alone.
  * - A disabled button sets the `disabled` attribute (so it is not focusable or activatable) and
  *   additionally mirrors it to `aria-disabled` for assistive technology that reports state
  *   without honouring `disabled`.
@@ -29,30 +27,26 @@ export interface ButtonClassesOptions {
 }
 
 const BASE =
-  "inline-flex items-center justify-center gap-2 border-2 border-ink font-display font-bold " +
-  "uppercase tracking-tight transition-[transform,box-shadow,background-color] " +
-  "duration-[--duration-fast] ease-[--ease-brutal] select-none " +
-  "focus-visible:outline-[3px] focus-visible:outline-focus focus-visible:outline-offset-2 " +
-  "disabled:pointer-events-none disabled:opacity-45";
+  "inline-flex items-center justify-center gap-2 rounded-control border font-sans font-bold " +
+  "tracking-tight transition-[transform,filter,background-color,border-color] " +
+  "duration-[--duration-base] ease-[--ease-soft] select-none " +
+  "disabled:pointer-events-none disabled:bg-ink-a16 disabled:text-ink-a70 disabled:shadow-none";
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  // Single accent carries primary action. Hover and press are distinct, tactile states.
+  // The single accent carries the primary action.
   primary:
-    "bg-accent text-paper shadow-brutal-md hover:bg-accent-hover hover:shadow-brutal-lg active:bg-accent-press active:shadow-brutal-press",
-  // Neutral raised surface. Equal in visual weight to its siblings, so a group of buttons never
-  // implies a preference the product has not established.
-  secondary:
-    "bg-paper-raised text-ink shadow-brutal-sm hover:bg-paper-sunken hover:shadow-brutal-md active:bg-paper-inset active:shadow-brutal-press",
-  quiet:
-    "bg-transparent text-ink-muted shadow-none hover:bg-paper-sunken hover:text-ink active:bg-paper-inset",
+    "border-accent bg-accent text-on-accent shadow-cta hover:brightness-110 active:scale-[0.985]",
+  // Glass surface. Equal in visual weight to its siblings.
+  secondary: "border-line bg-glass text-ink hover:border-ring active:scale-[0.985]",
+  quiet: "border-transparent bg-transparent text-ink-muted hover:text-ink",
   danger:
-    "bg-status-alert text-paper shadow-brutal-sm hover:brightness-95 hover:shadow-brutal-md active:shadow-brutal-press",
+    "border-status-alert bg-status-alert text-tone-icon hover:brightness-110 active:scale-[0.985]",
 };
 
 const SIZES: Record<ButtonSize, string> = {
   // Minimum touch target stays at or above 44px in both sizes.
   md: "min-h-11 px-5 py-2.5 text-sm",
-  lg: "min-h-13 px-7 py-3.5 text-base",
+  lg: "min-h-14 px-7 py-3.5 text-base",
 };
 
 /**
